@@ -11,7 +11,7 @@ import java.util.Random;
  * Ausgabeschicht.
  * </p>
  */
-public class FFNeuralNetwork {
+public class FFNeuralNetwork implements TrainableNetwork {
     
     private final Layer[] layers;
     private boolean forwardReady;
@@ -175,6 +175,14 @@ public class FFNeuralNetwork {
      */
     public Layer[] getLayers() {
         return layers;
+    }
+    
+    @Override
+    public int parameterCount() {
+        int count = 0;
+        for (int l = 1; l < layers.length; l++)
+            count += layers[l].getWeights().length * layers[l].getWeights()[0].length;
+        return count;
     }
     
     public void printWeightMatrices() {

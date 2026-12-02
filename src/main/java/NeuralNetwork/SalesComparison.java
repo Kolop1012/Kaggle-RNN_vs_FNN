@@ -1,15 +1,22 @@
 package NeuralNetwork;
 
+import NeuralNetwork.config.AppConfig;
 import NeuralNetwork.data.SalesSeries;
+import NeuralNetwork.data.SalesWindows;
+import NeuralNetwork.data.Samples;
+import NeuralNetwork.data.Scaler;
+import NeuralNetwork.eval.Evaluator;
 import NeuralNetwork.model.ActivationFunction;
+import NeuralNetwork.model.CostFunction;
 import NeuralNetwork.model.FFNeuralNetwork;
 import NeuralNetwork.model.RecurrentNeuralNetwork;
+import NeuralNetwork.model.TrainableNetwork;
+import NeuralNetwork.train.Trainer;
 import NeuralNetwork.viz.ComparisonPlot;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.LocalDate;
 import java.util.*;
 import java.util.stream.IntStream;
 
@@ -19,115 +26,95 @@ import java.util.stream.IntStream;
  * Beide Netze sehen je Prognose dieselben Informationen: die Tagesverkäufe und
  * Kalendermerkmale eines festen Zeitfensters sowie die Kalendermerkmale des Zieltags.
  * Aufteilung nach Datum in Training, Validierung (Wahl von Fensterlänge und Lernrate)
- * und Test; Skalierung ausschließlich aus dem Trainingszeitraum.
+ * und Test; Skalierung ausschließlich aus dem Trainingszeitraum. Konfiguration über
+ * {@link AppConfig}, Training über {@link Trainer}, Auswertung über {@link Evaluator}.
  * </p>
  */
 public class SalesComparison {
     
-    private static final int DAY_FEATURES = 1 + SalesSeries.CALENDAR;
-    
+    private final AppConfig cfg;
     private final SalesSeries series;
+    private final Scaler scaler;
     private final double[][] scaled;
-    private final double scale;
-    private final int hidden;
-    private final long seed;
+    private final int valStart;
+    private final int testStart;
     
-    private SalesComparison(SalesSeries series, int trainEnd, int hidden, long seed) {
+    private SalesComparison(AppConfig cfg, SalesSeries series) {
+        this.cfg = cfg;
         this.series = series;
-        this.hidden = hidden;
-        this.seed = seed;
-        // Skalierung von log1p(sales) auf [0, 1] - Kennwert nur aus dem Trainingszeitraum
-        double max = 0.0;
+        valStart = series.dayIndex(cfg.comparison()
+                                      .valStart());
+        testStart = series.dayIndex(cfg.comparison()
+                                       .testStart());
+        if (valStart <= 0 || valStart >= testStart || testStart >= series.days())
+            throw new IllegalArgumentException("valStart und testStart müssen aufsteigend im Datenzeitraum liegen.");
+        
+        // Skalierung von log1p(sales) auf [0, 1] - Kennwerte nur aus dem Trainingszeitraum
+        List<double[]> trainingValues = new ArrayList<>();
         for (int s = 0; s < series.count(); s++) {
-            for (int d = 0; d < trainEnd; d++) {
+            for (int d = 0; d < valStart; d++) {
                 if (!Double.isNaN(series.sales(s)[d]))
-                    max = Math.max(max, Math.log1p(series.sales(s)[d]));
+                    trainingValues.add(new double[]{ Math.log1p(series.sales(s)[d]) });
             }
         }
-        if (max == 0.0)
+        if (trainingValues.isEmpty())
             throw new IllegalArgumentException("Der Trainingszeitraum enthält keine Verkäufe.");
-        scale = max;
+        scaler = Scaler.fit(trainingValues.toArray(double[][]::new));
         scaled = new double[series.count()][series.days()];
         for (int s = 0; s < series.count(); s++) {
             for (int d = 0; d < series.days(); d++)
-                scaled[s][d] = Math.log1p(series.sales(s)[d]) / scale;
+                scaled[s][d] = scaler.scale(0, Math.log1p(series.sales(s)[d]));
         }
     }
     
     static void main(String[] args) {
         System.setProperty("java.awt.headless", "true");
         try {
-            run(args);
+            run(AppConfig.parseComparison(args));
         } catch (IllegalArgumentException | IOException e) {
             System.err.println("Fehler: " + e.getMessage());
-            System.err.println("Aufruf: NeuralNetwork.SalesComparison [dir=data_shop] [windows=7,14,28] "
-                    + "[lrs=1,0.3,0.1,0.03] [hidden=16] [epochs=10] [tuneEpochs=3] [sample=300000] "
-                    + "[valStart=2016-08-16] [testStart=2017-02-16] [seed=42]");
+            System.err.println("Aufruf: NeuralNetwork.SalesComparison " + AppConfig.COMPARISON_USAGE);
             System.exit(1);
         }
     }
     
-    private static void run(String[] args) throws IOException {
-        Map<String, String> opt = new HashMap<>(
-                Map.of("dir", "data_shop", "windows", "7,14,28", "lrs", "1,0.3,0.1,0.03", "hidden", "16", "epochs",
-                        "10", "tuneEpochs", "3", "sample", "300000", "valStart", "2016-08-16", "testStart",
-                        "2017-02-16", "seed", "42"));
-        for (String arg : args) {
-            String[] kv = arg.split("=", 2);
-            if (kv.length != 2 || !opt.containsKey(kv[0]))
-                throw new IllegalArgumentException("Unbekanntes Argument: " + arg);
-            opt.put(kv[0], kv[1]);
-        }
-        int[] windows = Arrays.stream(opt.get("windows")
-                                         .split(","))
-                              .mapToInt(Integer::parseInt)
-                              .toArray();
-        double[] rates = Arrays.stream(opt.get("lrs")
-                                          .split(","))
-                               .mapToDouble(Double::parseDouble)
-                               .toArray();
-        int epochs = Integer.parseInt(opt.get("epochs")), tuneEpochs = Integer.parseInt(opt.get("tuneEpochs"));
-        int sample = Integer.parseInt(opt.get("sample"));
-        if (epochs < 1 || tuneEpochs < 1 || Arrays.stream(windows)
-                                                  .anyMatch(w -> w < 1))
-            throw new IllegalArgumentException("Epochen und Fensterlängen müssen positiv sein.");
+    private static void run(AppConfig cfg) throws IOException {
+        AppConfig.Comparison c = cfg.comparison();
+        int[] windows = c.windows();
+        double[] rates = c.learningRates();
         
         checkGradients();
         
-        SalesSeries series = SalesSeries.load(Path.of(opt.get("dir"), "train.csv"));
-        int valStart = series.dayIndex(LocalDate.parse(opt.get("valStart")));
-        int testStart = series.dayIndex(LocalDate.parse(opt.get("testStart")));
-        if (valStart <= 0 || valStart >= testStart || testStart >= series.days())
-            throw new IllegalArgumentException("valStart und testStart müssen aufsteigend im Datenzeitraum liegen.");
+        SalesSeries series = SalesSeries.load(c.trainCsv());
+        SalesComparison cmp = new SalesComparison(cfg, series);
         System.out.printf(Locale.ROOT,
                 "Reihen: %d (Filiale x Produktgruppe) | Zeitraum: %s bis %s (%d Tage)%n" + "Doppelte Einträge: %d | "
                         + "fehlende Beobachtungen: %d | erfasste Nullverkäufe: %d%n"
-                        + "Training bis %s | Validierung bis %s | Test bis %s%n", series.count(), series.start(),
+                        + "Training bis %s | Validierung bis %s | Test bis %s | Modus: %s%n", series.count(),
+                series.start(), series.start()
+                                      .plusDays(series.days() - 1), series.days(), series.duplicates(),
+                series.missing(), series.zeros(), series.start()
+                                                        .plusDays(cmp.valStart - 1), series.start()
+                                                                                           .plusDays(
+                                                                                                   cmp.testStart - 1),
                 series.start()
-                      .plusDays(series.days() - 1), series.days(), series.duplicates(), series.missing(),
-                series.zeros(), series.start()
-                                      .plusDays(valStart - 1), series.start()
-                                                                     .plusDays(testStart - 1), series.start()
-                                                                                                     .plusDays(
-                                                                                                             series.days() - 1));
-        
-        SalesComparison cmp = new SalesComparison(series, valStart, Integer.parseInt(opt.get("hidden")),
-                Long.parseLong(opt.get("seed")));
+                      .plusDays(series.days() - 1), cfg.mode());
         
         // 1. Modellwahl auf dem Validierungszeitraum: gleiches Raster für beide Netze
         List<Run> tuning = IntStream.range(0, windows.length * rates.length * 2)
                                     .parallel()
                                     .mapToObj(i -> cmp.train(i % 2 == 0, windows[i / 2 / rates.length],
-                                            rates[i / 2 % rates.length], valStart, testStart, sample, tuneEpochs,
-                                            false))
+                                            rates[i / 2 % rates.length], c.tuneEpochs()))
                                     .toList();
         StringBuilder tuningCsv = new StringBuilder("model,window,learning_rate,val_loss,val_rmsle\n");
-        System.out.println("Modellwahl (" + tuneEpochs + " Epochen) - RMSLE im Validierungszeitraum:");
+        System.out.println("Modellwahl (" + c.tuneEpochs() + " Epochen) - RMSLE im Validierungszeitraum:");
         for (Run r : tuning) {
             System.out.printf(Locale.ROOT, "  %s | Fenster %2d | lr %-6s | RMSLE %.5f%n", r.name(), r.window(),
                     r.learningRate(), r.valRmsle());
             tuningCsv.append(String.format(Locale.ROOT, "%s,%d,%s,%.6f,%.6f%n", r.name(), r.window(),
-                    r.learningRate(), r.history()[tuneEpochs - 1][2], r.valRmsle()));
+                    r.learningRate(), r.result() == null ? Double.NaN : r.result()
+                                                                         .validationHistory()
+                                                                         .getLast(), r.valRmsle()));
         }
         Files.writeString(Path.of("tuning_results.csv"), tuningCsv);
         
@@ -150,17 +137,18 @@ public class SalesComparison {
         int w = window;
         List<Run> finals = IntStream.range(0, 2)
                                     .parallel()
-                                    .mapToObj(
-                                            i -> cmp.train(i == 0, w, i == 0 ? ffnRate : rnnRate, valStart, testStart,
-                                                    sample, epochs, true))
+                                    .mapToObj(i -> cmp.train(i == 0, w, i == 0 ? ffnRate : rnnRate, cfg.epochs()))
                                     .toList();
         Run ffn = finals.get(0), rnn = finals.get(1);
+        if (ffn.result() == null || rnn.result() == null)
+            throw new IllegalArgumentException("Abschließendes Training instabil – Lernraten verkleinern.");
+        double[][] ffnHistory = ffn.history(), rnnHistory = rnn.history();
         StringBuilder historyCsv = new StringBuilder(
                 "epoch,ffn_train_loss,ffn_train_rmsle,ffn_val_loss,ffn_val_rmsle,rnn_train_loss,rnn_train_rmsle,"
                         + "rnn_val_loss,rnn_val_rmsle,ffn_train_seconds,rnn_train_seconds\n");
         System.out.println("Epoche | FFN: Loss Train/Val, RMSLE Train/Val | RNN: Loss Train/Val, RMSLE Train/Val");
-        for (int e = 0; e < epochs; e++) {
-            double[] f = ffn.history()[e], r = rnn.history()[e];
+        for (int e = 0; e < cfg.epochs(); e++) {
+            double[] f = ffnHistory[e], r = rnnHistory[e];
             System.out.printf(Locale.ROOT, "%6d | %.6f %.6f %.5f %.5f | %.6f %.6f %.5f %.5f%n", e + 1, f[0], f[2],
                     f[1], f[3], r[0], r[2], r[1], r[3]);
             historyCsv.append(
@@ -170,49 +158,51 @@ public class SalesComparison {
         Files.writeString(Path.of("training_history.csv"), historyCsv);
         
         // 3. Test: Ein-Tages-Prognosen mit festen Gewichten auf denselben Testfällen
-        int[] test = series.windows(window, testStart, series.days());
-        long started = System.nanoTime();
-        double ffnTest = cmp.metrics(ffn.model(), test)[1];
-        double ffnMicros = (System.nanoTime() - started) / 1e3 / test.length;
-        started = System.nanoTime();
-        double rnnTest = cmp.metrics(rnn.model(), test)[1];
-        double rnnMicros = (System.nanoTime() - started) / 1e3 / test.length;
-        System.out.printf(Locale.ROOT, "Test (%d Fälle) | RMSLE FFN %.5f | RMSLE RNN %.5f%n", test.length, ffnTest,
-                rnnTest);
+        int[] testCases = series.windows(window, cmp.testStart, series.days());
+        double[] testRmsle = new double[2], micros = new double[2];
+        for (int i = 0; i < 2; i++) {
+            Samples test = new SalesWindows(series, cmp.scaled, window, testCases);
+            long started = System.nanoTime();
+            testRmsle[i] = finals.get(i)
+                                 .evaluator()
+                                 .rmsle(test);
+            micros[i] = (System.nanoTime() - started) / 1e3 / testCases.length;
+        }
+        System.out.printf(Locale.ROOT, "Test (%d Fälle) | RMSLE FFN %.5f | RMSLE RNN %.5f%n", testCases.length,
+                testRmsle[0], testRmsle[1]);
         
         // 4. Rechenaufwand: Modellgröße, Trainingszeit je Epoche, Durchsatz und Zeit je Prognose
         StringBuilder performanceCsv = new StringBuilder(
                 "model,parameters,train_seconds_per_epoch,train_cases_per_second,prediction_microseconds,"
                         + "test_rmsle\n");
-        double[] micros = { ffnMicros, rnnMicros }, testRmsle = { ffnTest, rnnTest };
         for (int i = 0; i < 2; i++) {
             Run r = finals.get(i);
             double throughput = r.trainCases() / r.secondsPerEpoch();
             System.out.printf(Locale.ROOT,
                     "Aufwand %s | %d Gewichte | Training %.2f s je Epoche (%.0f Fälle/s) | Prognose %.2f µs%n",
-                    r.name(), r.model()
-                               .parameters(), r.secondsPerEpoch(), throughput, micros[i]);
-            performanceCsv.append(
-                    String.format(Locale.ROOT, "%s,%d,%.3f,%.0f,%.3f,%.5f%n", r.name(), r.model()
-                                                                                         .parameters(),
-                            r.secondsPerEpoch(), throughput, micros[i], testRmsle[i]));
+                    r.name(), r.net()
+                               .parameterCount(), r.secondsPerEpoch(), throughput, micros[i]);
+            performanceCsv.append(String.format(Locale.ROOT, "%s,%d,%.3f,%.0f,%.3f,%.5f%n", r.name(), r.net()
+                                                                                                     .parameterCount(),
+                    r.secondsPerEpoch(), throughput, micros[i], testRmsle[i]));
         }
         Files.writeString(Path.of("performance.csv"), performanceCsv);
         ComparisonPlot.Performance performance = new ComparisonPlot.Performance(ffn.epochSeconds(),
-                rnn.epochSeconds(), List.of(new ComparisonPlot.Bar("Gewichte", ffn.model()
-                                                                                .parameters(), rnn.model()
-                                                                                                  .parameters(),
+                rnn.epochSeconds(), List.of(new ComparisonPlot.Bar("Gewichte", ffn.net()
+                                                                                .parameterCount(), rnn.net()
+                                                                                                      .parameterCount(),
                         "%.0f"),
                 new ComparisonPlot.Bar("Training je Epoche in s", ffn.secondsPerEpoch(), rnn.secondsPerEpoch(),
-                        "%.2f"), new ComparisonPlot.Bar("Zeit je Prognose in µs", ffnMicros, rnnMicros, "%.2f")));
-        System.out.printf(Locale.ROOT, "Einordnung | RMSLE Vortageswert %.5f%s%n", cmp.naive(test, 1),
-                window >= 7 ? String.format(Locale.ROOT, " | RMSLE Wert der Vorwoche %.5f", cmp.naive(test, 7)) : "");
+                        "%.2f"), new ComparisonPlot.Bar("Zeit je Prognose in µs", micros[0], micros[1], "%.2f")));
+        System.out.printf(Locale.ROOT, "Einordnung | RMSLE Vortageswert %.5f%s%n", cmp.naive(window, testCases, 1),
+                window >= 7 ? String.format(Locale.ROOT, " | RMSLE Wert der Vorwoche %.5f",
+                        cmp.naive(window, testCases, 7)) : "");
         
         try {
             ComparisonPlot.save("vergleich_ffn_rnn.png",
                     String.format(Locale.ROOT, "Test-RMSLE: FFN %.4f | RNN %.4f (Fenster %d Tage, %d Testfälle)",
-                            ffnTest, rnnTest, window, test.length), ffn.history(), rnn.history(), performance,
-                    cmp.examples(ffn.model(), rnn.model(), window, testStart));
+                            testRmsle[0], testRmsle[1], window, testCases.length), ffnHistory, rnnHistory,
+                    performance, cmp.examples(ffn.evaluator(), rnn.evaluator(), window));
         } catch (Throwable t) {
             System.err.println("Warnung: Visualisierung fehlgeschlagen (" + t.getClass()
                                                                              .getSimpleName() + ").");
@@ -246,86 +236,67 @@ public class SalesComparison {
     
     /**
      * Trainiert ein Netz online (ein Update je Prognosefall, Reihenfolge je Epoche gemischt).
-     * Beide Netze erhalten dieselbe Stichprobe an Trainingsfällen in derselben Reihenfolge.
-     *
-     * @param sample Anzahl zufällig gezogener Trainingsfälle, {@code 0} = alle.
+     * Beide Netze erhalten dieselbe Stichprobe an Trainingsfällen in derselben Reihenfolge
+     * und dieselben Eingabevektoren; das RNN liest sie als Sequenz.
      */
-    private Run train(boolean ffn, int window, double learningRate, int valStart, int testStart, int sample,
-                      int epochs, boolean trainMetrics) {
-        int[] train = series.windows(window, 0, valStart);
-        int[] val = series.windows(window, valStart, testStart);
-        if (train.length == 0 || val.length == 0)
+    private Run train(boolean ffn, int window, double learningRate, int epochs) {
+        long seed = cfg.comparison()
+                       .seed();
+        int sample = cfg.comparison()
+                        .sample();
+        int[] trainCases = series.windows(window, 0, valStart);
+        int[] valCases = series.windows(window, valStart, testStart);
+        if (trainCases.length == 0 || valCases.length == 0)
             throw new IllegalArgumentException("Keine lückenlosen Fenster der Länge " + window + " vorhanden.");
-        shuffle(train, new Random(seed));
-        if (sample > 0 && sample < train.length)
-            train = Arrays.copyOf(train, sample);
+        Random random = new Random(seed);
+        for (int i = trainCases.length - 1; i > 0; i--) {
+            int j = random.nextInt(i + 1);
+            int tmp = trainCases[i];
+            trainCases[i] = trainCases[j];
+            trainCases[j] = tmp;
+        }
+        if (sample > 0 && sample < trainCases.length)
+            trainCases = Arrays.copyOf(trainCases, sample);
         
-        Model model = ffn ? new FeedForwardModel(window) : new RecurrentModel(window);
-        double[][] history = new double[epochs][4];
-        double[] seconds = new double[epochs];
-        for (double[] h : history)
-            Arrays.fill(h, Double.NaN);
+        TrainableNetwork net = ffn ? new FFNeuralNetwork(
+                new int[]{ SalesWindows.inputCount(window), cfg.hiddenNeurons(), 1 }, ActivationFunction.SIGMOID,
+                seed) : new RecurrentNeuralNetwork(SalesWindows.DAY_FEATURES, cfg.hiddenNeurons(),
+                SalesSeries.CALENDAR, ActivationFunction.TANH, ActivationFunction.SIGMOID, seed);
+        Evaluator evaluator = new Evaluator(net, scaler, false);
+        Trainer.TrainResult result = null;
+        double valRmsle = Double.POSITIVE_INFINITY;
         try {
-            for (int epoch = 0; epoch < epochs; epoch++) {
-                shuffle(train, new Random(seed + epoch + 1));
-                long started = System.nanoTime();
-                for (int c : train)
-                    model.learn(c / series.days(), c % series.days(), learningRate);
-                seconds[epoch] = (System.nanoTime() - started) / 1e9;
-                double[] v = metrics(model, val);
-                double[] t = trainMetrics ? metrics(model, train) : new double[]{ Double.NaN, Double.NaN };
-                history[epoch] = new double[]{ t[0], t[1], v[0], v[1] };
-                if (!Double.isFinite(v[0]))
-                    break;
-            }
+            result = new Trainer(net, cfg.mode(), learningRate).validateOn(
+                                                                       new SalesWindows(series, scaled, window, valCases))
+                                                               .shuffle(seed)
+                                                               .quiet()
+                                                               .train(new SalesWindows(series, scaled, window,
+                                                                       trainCases), epochs);
+            double rmsle = evaluator.rmsleFromLoss(result.validationHistory()
+                                                         .getLast());
+            if (Double.isFinite(rmsle))
+                valRmsle = rmsle;
         } catch (IllegalArgumentException diverged) {
             // Training instabil - der Lauf zählt mit unendlichem Fehler
         }
-        double valRmsle = history[epochs - 1][3];
-        return new Run(ffn ? "FFN" : "RNN", window, learningRate, model, history,
-                Double.isFinite(valRmsle) ? valRmsle : Double.POSITIVE_INFINITY, seconds, train.length);
-    }
-    
-    private static void shuffle(int[] values, Random random) {
-        for (int i = values.length - 1; i > 0; i--) {
-            int j = random.nextInt(i + 1);
-            int tmp = values[i];
-            values[i] = values[j];
-            values[j] = tmp;
-        }
-    }
-    
-    /**
-     * @return {@code {Loss, RMSLE}}: mittlerer halber quadratischer Fehler der skalierten
-     * Ausgabe sowie RMSLE in Verkaufseinheiten.
-     */
-    private double[] metrics(Model model, int[] cases) {
-        double squared = 0.0;
-        for (int c : cases) {
-            int s = c / series.days(), d = c % series.days();
-            double error = model.predict(s, d) - scaled[s][d];
-            squared += error * error;
-        }
-        double mean = squared / cases.length;
-        return new double[]{ 0.5 * mean, scale * Math.sqrt(mean) };
+        return new Run(ffn ? "FFN" : "RNN", window, learningRate, net, evaluator, result, valRmsle,
+                trainCases.length);
     }
     
     /** RMSLE der Prognose "Verkauf wie vor {@code lag} Tagen" auf den übergebenen Fällen. */
-    private double naive(int[] cases, int lag) {
-        double squared = 0.0;
-        for (int c : cases) {
-            int s = c / series.days(), d = c % series.days();
-            double error = scale * (scaled[s][d - lag] - scaled[s][d]);
-            squared += error * error;
-        }
-        return Math.sqrt(squared / cases.length);
+    private double naive(int window, int[] cases, int lag) {
+        SalesWindows samples = new SalesWindows(series, scaled, window, cases);
+        double total = 0.0;
+        for (int i = 0; i < cases.length; i++)
+            total += CostFunction.HalfSquaredError.calculate(samples.naive(i, lag), samples.target(i));
+        return new Evaluator(null, scaler, false).rmsleFromLoss(total / cases.length);
     }
     
     /**
      * Wählt lückenlose Reihen des Testzeitraums aus: den ausgeprägtesten Wochenverlauf,
      * die größte einzelne Verkaufsspitze und den höchsten Umsatz.
      */
-    private List<ComparisonPlot.Example> examples(Model ffn, Model rnn, int window, int testStart) {
+    private List<ComparisonPlot.Example> examples(Evaluator ffn, Evaluator rnn, int window) {
         int days = series.days(), n = days - testStart;
         int weekly = -1, spike = -1, top = -1;
         double bestWeekly = Double.NEGATIVE_INFINITY, bestSpike = Double.NEGATIVE_INFINITY, bestTop =
@@ -374,124 +345,61 @@ public class SalesComparison {
             int s = chosen[k];
             if (s < 0 || !used.add(s))
                 continue;
-            double[] actual = Arrays.copyOfRange(series.sales(s), testStart, days);
+            // Testfälle dieser Reihe: Zieltage mit lückenlosem Fenster
+            int[] cases = Arrays.stream(series.windows(window, testStart, days))
+                                .filter(c -> c / days == s)
+                                .toArray();
+            Samples samples = new SalesWindows(series, scaled, window, cases);
+            double[] ffnLog = ffn.predict(samples), rnnLog = rnn.predict(samples);
             double[] f = new double[n], r = new double[n];
-            double fError = 0.0, rError = 0.0;
-            int cases = 0;
-            for (int i = 0; i < n; i++) {
-                int d = testStart + i;
-                boolean complete = d >= window;
-                for (int t = d - window; complete && t <= d; t++)
-                    complete = !Double.isNaN(scaled[s][t]);
-                f[i] = r[i] = Double.NaN;
-                if (!complete)
-                    continue;
-                double fOut = ffn.predict(s, d), rOut = rnn.predict(s, d);
-                f[i] = Math.expm1(fOut * scale);
-                r[i] = Math.expm1(rOut * scale);
-                fError += Math.pow(scale * (fOut - scaled[s][d]), 2);
-                rError += Math.pow(scale * (rOut - scaled[s][d]), 2);
-                cases++;
+            Arrays.fill(f, Double.NaN);
+            Arrays.fill(r, Double.NaN);
+            for (int i = 0; i < cases.length; i++) {
+                f[cases[i] % days - testStart] = Math.expm1(ffnLog[i]);
+                r[cases[i] % days - testStart] = Math.expm1(rnnLog[i]);
             }
-            result.add(new ComparisonPlot.Example(
-                    String.format(Locale.ROOT, "Filiale/Produktgruppe %s (%s), Verkäufe ab %s - RMSLE FFN %.4f | RNN %.4f",
-                            series.name(s), reason[k], series.start()
-                                                             .plusDays(testStart), Math.sqrt(fError / cases),
-                            Math.sqrt(rError / cases)), actual, f, r));
+            result.add(new ComparisonPlot.Example(String.format(Locale.ROOT,
+                    "Filiale/Produktgruppe %s (%s), Verkäufe ab %s - RMSLE FFN %.4f | RNN %.4f", series.name(s),
+                    reason[k], series.start()
+                                     .plusDays(testStart), ffn.rmsle(samples), rnn.rmsle(samples)),
+                    Arrays.copyOfRange(series.sales(s), testStart, days), f, r));
         }
         return result;
     }
     
     /**
-     * Prognose des skalierten {@code log1p(sales)} für Reihe {@code s} am Tag {@code d}
-     * aus den {@code window} Tagen davor und den Kalendermerkmalen des Zieltags.
+     * Ein Trainingslauf.
+     *
+     * @param result     Verlauf aus dem {@link Trainer}, {@code null} bei instabilem Training.
+     * @param valRmsle   RMSLE im Validierungszeitraum nach der letzten Epoche.
+     * @param trainCases Anzahl der Trainingsfälle je Epoche.
      */
-    private interface Model {
-        double predict(int s, int d);
+    private record Run(String name, int window, double learningRate, TrainableNetwork net, Evaluator evaluator,
+                       Trainer.TrainResult result, double valRmsle, int trainCases) {
         
-        /** Anzahl der lernbaren Gewichte einschließlich Bias. */
-        int parameters();
-        
-        void learn(int s, int d, double learningRate);
-    }
-    
-    /** FFN: alle Tagesmerkmale des Fensters in zeitlicher Reihenfolge als ein Vektor. */
-    private final class FeedForwardModel implements Model {
-        private final int window;
-        private final double[] input;
-        private final FFNeuralNetwork net;
-        
-        FeedForwardModel(int window) {
-            this.window = window;
-            input = new double[window * DAY_FEATURES + SalesSeries.CALENDAR];
-            net = new FFNeuralNetwork(new int[]{ input.length, hidden, 1 }, ActivationFunction.SIGMOID, seed);
-        }
-        
-        @Override
-        public double predict(int s, int d) {
-            for (int t = 0; t < window; t++) {
-                input[t * DAY_FEATURES] = scaled[s][d - window + t];
-                System.arraycopy(series.calendar(d - window + t), 0, input, t * DAY_FEATURES + 1,
-                        SalesSeries.CALENDAR);
+        /** Je Epoche {@code {Trainings-Loss, Trainings-RMSLE, Validierungs-Loss, Validierungs-RMSLE}}. */
+        double[][] history() {
+            double[][] history = new double[result.lossHistory()
+                                                  .size()][];
+            for (int e = 0; e < history.length; e++) {
+                double train = result.lossHistory()
+                                     .get(e), val = result.validationHistory()
+                                                          .get(e);
+                history[e] = new double[]{ train, evaluator.rmsleFromLoss(train), val, evaluator.rmsleFromLoss(val) };
             }
-            System.arraycopy(series.calendar(d), 0, input, window * DAY_FEATURES, SalesSeries.CALENDAR);
-            return net.feedForward(input)[0];
+            return history;
         }
         
-        @Override
-        public int parameters() {
-            return (input.length + 1) * hidden + hidden + 1;
+        /** Reine Trainingszeit je Epoche (ohne Auswertung) in Sekunden. */
+        double[] epochSeconds() {
+            return result.epochSeconds()
+                         .stream()
+                         .mapToDouble(Double::doubleValue)
+                         .toArray();
         }
-        
-        @Override
-        public void learn(int s, int d, double learningRate) {
-            predict(s, d);
-            net.train(learningRate, new double[]{ scaled[s][d] });
-        }
-    }
-    
-    /** RNN: Tagesmerkmale als Sequenz, Prognose aus letztem Zustand und Kalendermerkmalen des Zieltags. */
-    private final class RecurrentModel implements Model {
-        private final double[][] sequence;
-        private final RecurrentNeuralNetwork net;
-        
-        RecurrentModel(int window) {
-            sequence = new double[window][DAY_FEATURES];
-            net = new RecurrentNeuralNetwork(DAY_FEATURES, hidden, SalesSeries.CALENDAR, ActivationFunction.TANH,
-                    ActivationFunction.SIGMOID, seed);
-        }
-        
-        @Override
-        public double predict(int s, int d) {
-            int window = sequence.length;
-            for (int t = 0; t < window; t++) {
-                sequence[t][0] = scaled[s][d - window + t];
-                System.arraycopy(series.calendar(d - window + t), 0, sequence[t], 1, SalesSeries.CALENDAR);
-            }
-            return net.feedForward(sequence, series.calendar(d));
-        }
-        
-        @Override
-        public int parameters() {
-            return (DAY_FEATURES + 1) * hidden + hidden * hidden + hidden + SalesSeries.CALENDAR + 1;
-        }
-        
-        @Override
-        public void learn(int s, int d, double learningRate) {
-            predict(s, d);
-            net.train(learningRate, scaled[s][d]);
-        }
-    }
-    
-    /**
-     * @param epochSeconds Reine Trainingszeit je Epoche (ohne Auswertung) in Sekunden.
-     * @param trainCases   Anzahl der Trainingsfälle je Epoche.
-     */
-    private record Run(String name, int window, double learningRate, Model model, double[][] history,
-                       double valRmsle, double[] epochSeconds, int trainCases) {
         
         double secondsPerEpoch() {
-            return Arrays.stream(epochSeconds)
+            return Arrays.stream(epochSeconds())
                          .average()
                          .orElse(0.0);
         }

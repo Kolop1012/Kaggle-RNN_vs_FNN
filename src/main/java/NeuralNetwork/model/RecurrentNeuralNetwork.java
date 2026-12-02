@@ -1,44 +1,43 @@
 package NeuralNetwork.model;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Random;
 
 /**
- * Einfaches rekurrentes Netz (Elman-Netz) mit einem Ausgabeneuron.
+ * Einfaches rekurrentes Netz (Elman-Netz) mit einem Ausgabeneuron, aufgebaut aus
+ * {@link Layer} und {@link Neuron}.
  * <p>
- * Zustandsberechnung je Zeitschritt: {@code h_t = f(Wx * x_t + Wh * h_(t-1) + b)},
- * der Anfangszustand {@code h_0} ist bei jedem Forward-Pass der Nullvektor.
- * Die Ausgabe entsteht aus dem letzten Zustand und zusätzlichen, nicht
- * rekurrent verarbeiteten Merkmalen: {@code y = g(Wo * [h_T, extra] + bo)}.
- * Gelernt wird mit Backpropagation Through Time (BPTT) über die gesamte
- * Sequenz für {@code E = 1/2 * (Zielwert - Ausgabe)^2}.
+ * Die Eingabeschicht besteht aus Kontextneuronen, die den Zustand des vorherigen
+ * Zeitschritts halten, und den Eingabeneuronen des aktuellen Zeitschritts. Die
+ * Zustandsschicht wird über die Zeit entfaltet: je Zeitschritt gibt es eine
+ * {@link Layer}-Kopie mit eigenen Neuronen, alle Kopien teilen sich dieselben Gewichte.
+ * Zustandsberechnung: {@code h_t = f(W * [h_(t-1), x_t] + b)}, der Anfangszustand
+ * {@code h_0} ist bei jedem Forward-Pass der Nullvektor. Die Ausgabe entsteht aus dem
+ * letzten Zustand und zusätzlichen, nicht rekurrent verarbeiteten Merkmalen:
+ * {@code y = g(Wo * [h_T, extra] + bo)}.
+ * Gelernt wird mit Backpropagation Through Time (BPTT) über die gesamte Sequenz
+ * für {@code E = 1/2 * (Zielwert - Ausgabe)^2}.
  * </p>
  */
-public class RecurrentNeuralNetwork {
+public class RecurrentNeuralNetwork implements TrainableNetwork {
     
     private final int inputs;
     private final int hidden;
     private final int extras;
-    private final ActivationFunction hiddenActivation;
-    private final ActivationFunction outputActivation;
     
-    /** Eingabegewichte {@code [hidden][inputs + 1]}, letzte Spalte ist der Bias. */
-    private final double[][] wx;
-    /** Rekurrente Gewichte {@code [hidden][hidden]}. */
-    private final double[][] wh;
-    /** Ausgabegewichte {@code [hidden + extras + 1]}, letztes Element ist der Bias. */
-    private final double[] wo;
+    /** Kontextneuronen (Zustand des vorherigen Zeitschritts), danach die Eingabeneuronen. */
+    private final Layer inputLayer;
+    /** Zustandsschicht je Zeitschritt; alle Einträge teilen sich die Gewichte des ersten. */
+    private final List<Layer> steps = new ArrayList<>();
+    /** Letzter Zustand, danach die zusätzlichen Merkmale - Eingabe der Ausgabeschicht. */
+    private final Layer readoutLayer;
+    private final Layer outputLayer;
     
-    private final double[][] gradWx;
-    private final double[][] gradWh;
-    private final double[] gradWo;
-    
-    private double[][] sequence;
-    private double[] extra;
-    private double[][] states = new double[0][];
-    private double[][] raws = new double[0][];
-    private double rawOutput;
-    private double output;
+    private final double[][] recurrentSums;
+    private final double[][] outputSums;
+    private int lastSteps;
     private boolean forwardReady;
     
     /**
@@ -60,152 +59,143 @@ public class RecurrentNeuralNetwork {
         this.inputs = inputs;
         this.hidden = hidden;
         this.extras = extras;
-        this.hiddenActivation = hiddenActivation;
-        this.outputActivation = outputActivation;
-        wx = new double[hidden][inputs + 1];
-        wh = new double[hidden][hidden];
-        wo = new double[hidden + extras + 1];
-        gradWx = new double[hidden][inputs + 1];
-        gradWh = new double[hidden][hidden];
-        gradWo = new double[hidden + extras + 1];
-        
-        // Xavier-Bereich wie in Layer, Bias-Werte starten bei null
         Random random = new Random(seed);
-        double limitX = Math.sqrt(6.0 / (inputs + hidden));
-        double limitH = Math.sqrt(6.0 / (hidden + hidden));
-        double limitO = Math.sqrt(6.0 / (hidden + extras + 1));
-        for (int i = 0; i < hidden; i++) {
-            for (int j = 0; j < inputs; j++)
-                wx[i][j] = (random.nextDouble() * 2.0 - 1.0) * limitX;
-            for (int j = 0; j < hidden; j++)
-                wh[i][j] = (random.nextDouble() * 2.0 - 1.0) * limitH;
-        }
-        for (int j = 0; j < hidden + extras; j++)
-            wo[j] = (random.nextDouble() * 2.0 - 1.0) * limitO;
+        inputLayer = new Layer(hidden + inputs, hiddenActivation);
+        steps.add(new Layer(hidden, hidden + inputs, hiddenActivation, random));
+        readoutLayer = new Layer(hidden + extras, outputActivation);
+        outputLayer = new Layer(1, hidden + extras, outputActivation, random);
+        recurrentSums = new double[hidden][hidden + inputs + 1];
+        outputSums = new double[1][hidden + extras + 1];
     }
     
     /**
      * Verarbeitet die Sequenz Schritt für Schritt, beginnend mit dem Nullzustand.
+     *
+     * @param inputValues Merkmale aller Zeitschritte in zeitlicher Reihenfolge
+     *                    ({@code T * inputs} Werte), gefolgt von den {@code extras}
+     *                    zusätzlichen Merkmalen.
+     * @return Ein Array mit dem Aktivierungswert des Ausgabeneurons.
+     */
+    @Override
+    public double[] feedForward(double[] inputValues) {
+        forwardReady = false;
+        if (inputValues == null || inputValues.length <= extras || (inputValues.length - extras) % inputs != 0) {
+            throw new IllegalArgumentException("Anzahl der Eingabewerte stimmt nicht mit dem Netz überein.");
+        }
+        for (double value : inputValues) {
+            if (!Double.isFinite(value)) {
+                throw new IllegalArgumentException("Eingaben müssen endliche Zahlen sein.");
+            }
+        }
+        int length = (inputValues.length - extras) / inputs;
+        while (steps.size() < length) {
+            steps.add(new Layer(steps.getFirst()));
+        }
+        
+        Neuron[] inputNeurons = inputLayer.getNeurons();
+        for (int t = 0; t < length; t++) {
+            // Kontextneuronen: Zustand des vorherigen Zeitschritts, zu Beginn null
+            for (int j = 0; j < hidden; j++) {
+                inputNeurons[j].setValue(t == 0 ? 0.0 : steps.get(t - 1)
+                                                             .getNeurons()[j].getValue());
+            }
+            for (int j = 0; j < inputs; j++) {
+                inputNeurons[hidden + j].setValue(inputValues[t * inputs + j]);
+            }
+            steps.get(t)
+                 .forward(inputLayer);
+        }
+        
+        Neuron[] readoutNeurons = readoutLayer.getNeurons();
+        for (int j = 0; j < hidden; j++) {
+            readoutNeurons[j].setValue(steps.get(length - 1)
+                                            .getNeurons()[j].getValue());
+        }
+        for (int j = 0; j < extras; j++) {
+            readoutNeurons[hidden + j].setValue(inputValues[length * inputs + j]);
+        }
+        outputLayer.forward(readoutLayer);
+        
+        lastSteps = length;
+        forwardReady = true;
+        return outputLayer.getValues();
+    }
+    
+    /**
+     * Wie {@link #feedForward(double[])}, mit getrennt übergebener Sequenz.
      *
      * @param sequence Merkmale je Zeitschritt in zeitlicher Reihenfolge, {@code [T][inputs]}.
      * @param extra    Zusätzliche Merkmale für die Ausgabe, {@code [extras]}.
      * @return Die Ausgabe des Netzes.
      */
     public double feedForward(double[][] sequence, double[] extra) {
-        forwardReady = false;
-        if (sequence == null || sequence.length == 0 || extra == null || extra.length != extras) {
-            throw new IllegalArgumentException("Sequenz oder Zusatzmerkmale passen nicht zum Netz.");
-        }
-        int steps = sequence.length;
-        if (raws.length != steps) {
-            states = new double[steps + 1][hidden];
-            raws = new double[steps][hidden];
-        }
-        for (int t = 0; t < steps; t++) {
-            double[] x = sequence[t];
-            if (x.length != inputs) {
-                throw new IllegalArgumentException("Anzahl der Eingabewerte stimmt nicht mit dem Netz überein.");
-            }
-            double[] previous = states[t];
-            for (int i = 0; i < hidden; i++) {
-                double sum = wx[i][inputs];
-                for (int j = 0; j < inputs; j++)
-                    sum += wx[i][j] * x[j];
-                for (int j = 0; j < hidden; j++)
-                    sum += wh[i][j] * previous[j];
-                raws[t][i] = sum;
-                states[t + 1][i] = hiddenActivation.apply(sum);
-            }
-        }
-        double sum = wo[hidden + extras];
-        for (int j = 0; j < hidden; j++)
-            sum += wo[j] * states[steps][j];
-        for (int j = 0; j < extras; j++)
-            sum += wo[hidden + j] * extra[j];
-        if (!Double.isFinite(sum)) {
-            throw new IllegalArgumentException("Eingaben müssen endliche Zahlen sein.");
-        }
-        this.sequence = sequence;
-        this.extra = extra;
-        rawOutput = sum;
-        output = outputActivation.apply(sum);
-        forwardReady = true;
-        return output;
+        return feedForward(flatten(sequence, extra))[0];
     }
     
     /**
-     * BPTT: berechnet für das Ergebnis des letzten Forward-Pass die Ableitungen von
-     * {@code E = 1/2 * (Zielwert - Ausgabe)^2} nach allen Gewichten. Der Fehler wird
-     * vom Ausgabeneuron über alle Zeitschritte bis zum Anfang der Sequenz zurückgeführt.
-     *
-     * @return Gradienten in der Form der Gewichte; die Arrays werden beim nächsten Aufruf überschrieben.
-     */
-    public Gradients gradients(double target) {
-        if (!forwardReady) {
-            throw new IllegalStateException("Vor jedem Lernschritt feedForward mit dem aktuellen Muster aufrufen.");
-        }
-        if (!Double.isFinite(target)) {
-            throw new IllegalArgumentException("Zielwerte müssen endliche Zahlen sein.");
-        }
-        int steps = sequence.length;
-        for (int i = 0; i < hidden; i++) {
-            Arrays.fill(gradWx[i], 0.0);
-            Arrays.fill(gradWh[i], 0.0);
-        }
-        
-        double deltaOut = (output - target) * outputActivation.applyDerivative(rawOutput);
-        double[] stateError = new double[hidden];
-        for (int j = 0; j < hidden; j++) {
-            gradWo[j] = deltaOut * states[steps][j];
-            stateError[j] = deltaOut * wo[j];
-        }
-        for (int j = 0; j < extras; j++)
-            gradWo[hidden + j] = deltaOut * extra[j];
-        gradWo[hidden + extras] = deltaOut;
-        
-        double[] delta = new double[hidden];
-        for (int t = steps - 1; t >= 0; t--) {
-            double[] x = sequence[t];
-            double[] previous = states[t];
-            for (int i = 0; i < hidden; i++) {
-                delta[i] = stateError[i] * hiddenActivation.applyDerivative(raws[t][i]);
-                for (int j = 0; j < inputs; j++)
-                    gradWx[i][j] += delta[i] * x[j];
-                gradWx[i][inputs] += delta[i];
-                for (int j = 0; j < hidden; j++)
-                    gradWh[i][j] += delta[i] * previous[j];
-            }
-            // Fehler über die rekurrenten Gewichte zum vorherigen Zustand zurückführen
-            for (int j = 0; j < hidden; j++) {
-                double sum = 0.0;
-                for (int i = 0; i < hidden; i++)
-                    sum += delta[i] * wh[i][j];
-                stateError[j] = sum;
-            }
-        }
-        return new Gradients(gradWx, gradWh, gradWo);
-    }
-    
-    /**
-     * Ein Online-Lernschritt (BPTT + Gewichtsupdate) für das Ergebnis des letzten Forward-Pass.
+     * Ein Online-Lernschritt ohne Momentum (entspricht {@code train(eta, targets, 0.0)}).
      *
      * @param learningRate Lernrate {@code eta > 0}.
-     * @param target       Zielwert des Ausgabeneurons.
+     * @param targets      Zielwert des Ausgabeneurons.
      */
-    public void train(double learningRate, double target) {
+    public void train(double learningRate, double[] targets) {
+        train(learningRate, targets, 0.0);
+    }
+    
+    /**
+     * Ein Online-Lernschritt mit BPTT für das Ergebnis des letzten Forward-Pass.
+     * Erst werden die Deltas aller Zeitschritte berechnet und die Gewichtsänderungen
+     * gesammelt, danach werden die geteilten Gewichte in einem Schritt aktualisiert.
+     *
+     * @param learningRate Lernrate {@code eta > 0}.
+     * @param targets      Zielwert des Ausgabeneurons.
+     * @param momentum     Momentum-Faktor im Bereich {@code [0, 1)}.
+     */
+    @Override
+    public void train(double learningRate, double[] targets, double momentum) {
         if (!Double.isFinite(learningRate) || learningRate <= 0.0) {
             throw new IllegalArgumentException("Die Lernrate muss positiv und endlich sein.");
         }
-        gradients(target);
-        for (int i = 0; i < hidden; i++) {
-            for (int j = 0; j <= inputs; j++)
-                wx[i][j] -= learningRate * gradWx[i][j];
-            for (int j = 0; j < hidden; j++)
-                wh[i][j] -= learningRate * gradWh[i][j];
+        if (!Double.isFinite(momentum) || momentum < 0.0 || momentum >= 1.0) {
+            throw new IllegalArgumentException("Momentum muss im Bereich [0, 1) liegen.");
         }
-        for (int j = 0; j < wo.length; j++)
-            wo[j] -= learningRate * gradWo[j];
+        backpropagate(targets);
+        steps.getFirst()
+             .applyGradients(recurrentSums, learningRate, momentum);
+        outputLayer.applyGradients(outputSums, learningRate, momentum);
         forwardReady = false;
+    }
+    
+    /**
+     * BPTT: führt den Fehler vom Ausgabeneuron über alle Zeitschritte bis zum Anfang
+     * der Sequenz zurück und sammelt die Gewichtsänderungen der Delta-Regel.
+     */
+    private void backpropagate(double[] targets) {
+        if (targets == null || targets.length != 1) {
+            throw new IllegalArgumentException("Anzahl der Zielwerte stimmt nicht mit der Output-Schicht überein.");
+        }
+        if (!Double.isFinite(targets[0])) {
+            throw new IllegalArgumentException("Zielwerte müssen endliche Zahlen sein.");
+        }
+        if (!forwardReady) {
+            throw new IllegalStateException("Vor jedem Lernschritt feedForward mit dem aktuellen Muster aufrufen.");
+        }
+        for (double[] row : recurrentSums)
+            Arrays.fill(row, 0.0);
+        Arrays.fill(outputSums[0], 0.0);
+        
+        double[] deltas = outputLayer.calculateDeltas(null, null, targets);
+        outputLayer.addGradients(deltas, outputSums);
+        // Die ersten Spalten der Gewichtsmatrizen gehören jeweils zu den Zustandsneuronen
+        double[][] nextWeights = outputLayer.getWeights();
+        for (int t = lastSteps - 1; t >= 0; t--) {
+            deltas = steps.get(t)
+                          .calculateDeltas(deltas, nextWeights, null);
+            steps.get(t)
+                 .addGradients(deltas, recurrentSums);
+            nextWeights = steps.getFirst()
+                               .getWeights();
+        }
     }
     
     /**
@@ -216,58 +206,61 @@ public class RecurrentNeuralNetwork {
      * @return Größte relative Abweichung {@code |a - n| / max(|a| + |n|, 1e-12)} über alle Gewichte.
      */
     public double gradientCheck(double[][] sequence, double[] extra, double target, double epsilon) {
-        feedForward(sequence, extra);
-        Gradients g = gradients(target);
-        double[][] analytic = new double[2 * hidden + 1][];
-        double[][] weights = new double[2 * hidden + 1][];
-        for (int i = 0; i < hidden; i++) {
-            analytic[i] = g.wx()[i].clone();
-            weights[i] = wx[i];
-            analytic[hidden + i] = g.wh()[i].clone();
-            weights[hidden + i] = wh[i];
-        }
-        analytic[2 * hidden] = g.wo()
-                                .clone();
-        weights[2 * hidden] = wo;
+        double[] inputValues = flatten(sequence, extra);
+        double[] targets = { target };
+        feedForward(inputValues);
+        backpropagate(targets);
+        double[][][] weights = { steps.getFirst()
+                                      .getWeights(), outputLayer.getWeights() };
+        double[][][] sums = { recurrentSums, outputSums };
         
         double worst = 0.0;
-        for (int r = 0; r < weights.length; r++) {
-            for (int c = 0; c < weights[r].length; c++) {
-                double original = weights[r][c];
-                weights[r][c] = original + epsilon;
-                double plus = loss(feedForward(sequence, extra), target);
-                weights[r][c] = original - epsilon;
-                double minus = loss(feedForward(sequence, extra), target);
-                weights[r][c] = original;
-                double numeric = (plus - minus) / (2.0 * epsilon);
-                double error = Math.abs(analytic[r][c] - numeric) / Math.max(
-                        Math.abs(analytic[r][c]) + Math.abs(numeric), 1e-12);
-                worst = Math.max(worst, error);
+        for (int m = 0; m < weights.length; m++) {
+            for (int r = 0; r < weights[m].length; r++) {
+                for (int c = 0; c < weights[m][r].length; c++) {
+                    // Die Delta-Regel sammelt die Abstiegsrichtung, also -dE/dw
+                    double analytic = -sums[m][r][c];
+                    double original = weights[m][r][c];
+                    weights[m][r][c] = original + epsilon;
+                    double plus = CostFunction.HalfSquaredError.calculate(feedForward(inputValues), targets);
+                    weights[m][r][c] = original - epsilon;
+                    double minus = CostFunction.HalfSquaredError.calculate(feedForward(inputValues), targets);
+                    weights[m][r][c] = original;
+                    double numeric = (plus - minus) / (2.0 * epsilon);
+                    worst = Math.max(worst,
+                            Math.abs(analytic - numeric) / Math.max(Math.abs(analytic) + Math.abs(numeric), 1e-12));
+                }
             }
         }
         forwardReady = false;
         return worst;
     }
     
-    private static double loss(double output, double target) {
-        return 0.5 * (target - output) * (target - output);
+    private double[] flatten(double[][] sequence, double[] extra) {
+        if (sequence == null || sequence.length == 0 || extra == null || extra.length != extras) {
+            throw new IllegalArgumentException("Sequenz oder Zusatzmerkmale passen nicht zum Netz.");
+        }
+        double[] values = new double[sequence.length * inputs + extras];
+        for (int t = 0; t < sequence.length; t++) {
+            if (sequence[t].length != inputs) {
+                throw new IllegalArgumentException("Anzahl der Eingabewerte stimmt nicht mit dem Netz überein.");
+            }
+            System.arraycopy(sequence[t], 0, values, t * inputs, inputs);
+        }
+        System.arraycopy(extra, 0, values, sequence.length * inputs, extras);
+        return values;
     }
     
-    public double[][] getInputWeights() {
-        return wx;
-    }
-    
-    public double[][] getRecurrentWeights() {
-        return wh;
-    }
-    
-    public double[] getOutputWeights() {
-        return wo;
+    @Override
+    public int parameterCount() {
+        return hidden * (hidden + inputs + 1) + hidden + extras + 1;
     }
     
     /**
-     * Ableitungen des Fehlers nach den Eingabe-, den rekurrenten und den Ausgabegewichten.
+     * Gibt die Schichten des Netzes zurück: Eingabeschicht (Kontext- und Eingabeneuronen),
+     * Zustandsschicht des ersten Zeitschritts (mit den geteilten Gewichten) und Ausgabeschicht.
      */
-    public record Gradients(double[][] wx, double[][] wh, double[] wo) {
+    public Layer[] getLayers() {
+        return new Layer[]{ inputLayer, steps.getFirst(), outputLayer };
     }
 }

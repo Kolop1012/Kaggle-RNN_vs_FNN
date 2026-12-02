@@ -65,6 +65,22 @@ public class Layer {
     }
     
     /**
+     * Erstellt eine Kopie der Schicht mit eigenen Neuronen, die sich Gewichte und
+     * Momentum-Speicher mit {@code shared} teilt. Rekurrente Netze entfalten damit
+     * dieselbe Schicht über mehrere Zeitschritte.
+     *
+     * @param shared Die Schicht, deren Gewichte mitbenutzt werden.
+     */
+    Layer(Layer shared) {
+        neurons = new Neuron[shared.neurons.length];
+        for (int i = 0; i < neurons.length; i++) {
+            neurons[i] = new Neuron(shared.neurons[i].getActivationFunction());
+        }
+        this.weights = shared.weights;
+        this.previousUpdates = shared.previousUpdates;
+    }
+    
+    /**
      * Initialisiert die Gewichte mit symmetrischen Zufallswerten (Xavier-Bereich).
      * Die Bias-Werte starten bei null.
      *
@@ -210,6 +226,44 @@ public class Layer {
             for (int j = 0; j <= prevSize; j++) {
                 double input = j == prevSize ? 1.0 : lastInputs[j];
                 double update = momentum * previousUpdates[i][j] + learningRate * deltas[i] * input;
+                weights[i][j] += update;
+                previousUpdates[i][j] = update;
+            }
+        }
+    }
+    
+    /**
+     * Addiert die Gewichtsänderungen der Delta-Regel ({@code delta * Eingabe}, ohne
+     * Lernrate) für den letzten Forward-Pass dieser Schicht auf {@code sums}, ohne
+     * die Gewichte zu verändern. Teilen sich mehrere Schichten ihre Gewichte, werden
+     * so die Beiträge aller Zeitschritte gesammelt.
+     *
+     * @param deltas Die zuvor berechneten Deltas dieser Schicht.
+     * @param sums   Summenmatrix in der Form der Gewichtsmatrix.
+     */
+    void addGradients(double[] deltas, double[][] sums) {
+        int prevSize = lastInputs.length;
+        for (int i = 0; i < neurons.length; i++) {
+            for (int j = 0; j < prevSize; j++) {
+                sums[i][j] += deltas[i] * lastInputs[j];
+            }
+            sums[i][prevSize] += deltas[i];
+        }
+    }
+    
+    /**
+     * Aktualisiert die Gewichte in einem Schritt mit zuvor über
+     * {@link #addGradients(double[], double[][])} gesammelten Änderungen,
+     * optional mit Momentum.
+     *
+     * @param sums         Gesammelte Änderungen in der Form der Gewichtsmatrix.
+     * @param learningRate Lernrate {@code eta > 0}.
+     * @param momentum     Momentum-Faktor im Bereich {@code [0, 1)}.
+     */
+    void applyGradients(double[][] sums, double learningRate, double momentum) {
+        for (int i = 0; i < weights.length; i++) {
+            for (int j = 0; j < weights[i].length; j++) {
+                double update = momentum * previousUpdates[i][j] + learningRate * sums[i][j];
                 weights[i][j] += update;
                 previousUpdates[i][j] = update;
             }

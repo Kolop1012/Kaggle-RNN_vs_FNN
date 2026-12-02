@@ -47,7 +47,7 @@ class RecurrentNeuralNetworkTest {
                 ActivationFunction.SIGMOID, 42L);
         double before = Math.abs(0.9 - net.feedForward(SEQUENCE, EXTRA));
         
-        net.train(0.5, 0.9);
+        net.train(0.5, new double[]{ 0.9 });
         
         assertTrue(Math.abs(0.9 - net.feedForward(SEQUENCE, EXTRA)) < before);
     }
@@ -57,6 +57,6 @@ class RecurrentNeuralNetworkTest {
         RecurrentNeuralNetwork net = new RecurrentNeuralNetwork(2, 3, 1, ActivationFunction.TANH,
                 ActivationFunction.SIGMOID, 42L);
         
-        assertThrows(IllegalStateException.class, () -> net.train(0.1, 1.0));
+        assertThrows(IllegalStateException.class, () -> net.train(0.1, new double[]{ 1.0 }));
     }
 }

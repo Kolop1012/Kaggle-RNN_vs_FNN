@@ -50,10 +50,15 @@ klassifizierte Klasse und das Ziel, sowie die Trefferquote.
 Verkäufe aus `data_shop/train.csv`:
 
 ```text
-java -Xmx4g NeuralNetwork.SalesComparison [dir=data_shop] [windows=7,14,28] [lrs=1,0.3,0.1,0.03]
-     [hidden=16] [epochs=10] [tuneEpochs=3] [sample=300000]
+java -Xmx4g NeuralNetwork.SalesComparison [dir=data_shop] [mode=sgd|momentum|adaptive] [windows=7,14,28]
+     [lrs=1,0.3,0.1,0.03] [hidden=16] [epochs=10] [tuneEpochs=3] [sample=300000]
      [valStart=2016-08-16] [testStart=2017-02-16] [seed=42]
 ```
+
+- Aufbau: `AppConfig.parseComparison` liest die Argumente, `Trainer` trainiert beide Netze über die
+  Schnittstelle `TrainableNetwork`, `Evaluator` berechnet den RMSLE, der Loss kommt aus `CostFunction`.
+  Das RNN besteht wie das FFN aus `Layer` und `Neuron`; die Zustandsschicht wird je Zeitschritt
+  als `Layer`-Kopie mit geteilten Gewichten entfaltet.
 
 - Je Filiale und Produktgruppe eine Tagesreihe; fehlende Tage (`NaN`) werden von
   Nullverkäufen unterschieden, Fenster mit Lücken entfallen für beide Netze.
@@ -61,8 +66,9 @@ java -Xmx4g NeuralNetwork.SalesComparison [dir=data_shop] [windows=7,14,28] [lrs
   dazu die Kalendermerkmale des Zieltags. Skalierung nur aus dem Trainingszeitraum.
 - Modellwahl im Validierungszeitraum: gemeinsame Fensterlänge, Lernrate je Netz
   (gleiches Raster). `sample` = Anzahl zufällig gezogener Trainingsfälle je Epoche (`0` = alle).
-- Ausgaben: `tuning_results.csv`, `training_history.csv` (Loss und RMSLE je Epoche),
-  `vergleich_ffn_rnn.png` (Verläufe und Beispielreihen), Test-RMSLE auf der Konsole.
+- Ausgaben: `tuning_results.csv`, `training_history.csv` (Loss, RMSLE und Trainingszeit je Epoche),
+  `performance.csv` (Gewichte, Trainingszeit, Durchsatz, Zeit je Prognose),
+  `vergleich_ffn_rnn.png` (Verläufe, Aufwand und Beispielreihen), Test-RMSLE auf der Konsole.
 
 ## Netzarchitektur
 

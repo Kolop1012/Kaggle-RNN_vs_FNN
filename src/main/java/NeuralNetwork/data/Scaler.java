@@ -43,6 +43,10 @@ public class Scaler {
         return result;
     }
     
+    public double scale(int idx, double value) {
+        return (min[idx] == max[idx]) ? 0.0 : (value - min[idx]) / (max[idx] - min[idx]);
+    }
+    
     public double unscale(int idx, double value) {
         return (min[idx] == max[idx]) ? min[idx] : value * (max[idx] - min[idx]) + min[idx];
     }

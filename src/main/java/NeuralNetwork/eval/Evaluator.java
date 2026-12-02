@@ -1,7 +1,8 @@
 package NeuralNetwork.eval;
 
 import NeuralNetwork.data.Scaler;
-import NeuralNetwork.model.FFNeuralNetwork;
+import NeuralNetwork.data.Samples;
+import NeuralNetwork.model.TrainableNetwork;
 
 import java.util.Locale;
 
@@ -10,11 +11,11 @@ import java.util.Locale;
  */
 public class Evaluator {
     
-    private final FFNeuralNetwork net;
+    private final TrainableNetwork net;
     private final Scaler targetScaler;
     private final boolean oneHot;
     
-    public Evaluator(FFNeuralNetwork net, Scaler targetScaler, boolean oneHot) {
+    public Evaluator(TrainableNetwork net, Scaler targetScaler, boolean oneHot) {
         this.net = net;
         this.targetScaler = targetScaler;
         this.oneHot = oneHot;
@@ -56,6 +57,39 @@ public class Evaluator {
         System.out.printf(Locale.ROOT, "RMSLE: %.5f | Exakt: %d/%d (%.1f%%)%n", Math.sqrt(squared / inputs.length),
                 correct, inputs.length, rate);
         return new EvalResult(correct, inputs.length, rate);
+    }
+    
+    /**
+     * Prognosen des ersten Ausgabeneurons in der Einheit der unskalierten Zielwerte.
+     */
+    public double[] predict(Samples samples) {
+        double[] result = new double[samples.size()];
+        for (int i = 0; i < result.length; i++)
+            result[i] = targetScaler.unscale(0, net.feedForward(samples.input(i))[0]);
+        return result;
+    }
+    
+    /**
+     * RMSLE für skalierte, {@code log1p}-transformierte Zielwerte: Wurzel des mittleren
+     * quadratischen Abstands zwischen unskalierter Ausgabe und unskaliertem Zielwert.
+     */
+    public double rmsle(Samples samples) {
+        double[] predicted = predict(samples);
+        double squared = 0.0;
+        for (int i = 0; i < predicted.length; i++) {
+            double error = predicted[i] - targetScaler.unscale(0, samples.target(i)[0]);
+            squared += error * error;
+        }
+        return Math.sqrt(squared / predicted.length);
+    }
+    
+    /**
+     * Rechnet einen mittleren {@code HalfSquaredError} der skalierten Ausgabe in den RMSLE um.
+     * Gilt für Netze mit einem Ausgabeneuron und {@code log1p}-transformierten Zielwerten:
+     * {@code RMSLE = Spannweite * sqrt(2 * E)}.
+     */
+    public double rmsleFromLoss(double halfSquaredError) {
+        return (targetScaler.unscale(0, 1.0) - targetScaler.unscale(0, 0.0)) * Math.sqrt(2.0 * halfSquaredError);
     }
     
     private static int argmax(double[] values) {
