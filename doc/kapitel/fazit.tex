@@ -1,0 +1,17 @@
+\section{Fazit und Ausblick}
+\label{sec:fazit}
+
+\subsection{Zusammenfassung}
+
+In diesem Projekt wurde ein mehrschichtiges Feed-Forward-Netzwerk von Grund auf in Java implementiert, ohne auf externe Machine-Learning-Frameworks zurückzugreifen. Die Kernkomponenten umfassen den Vorwärtsdurchlauf, die Fehlerberechnung basierend auf der halben Fehlerquadratsumme sowie die Gewichtsanpassung durch Backpropagation. Zusätzlich wurden Optimierungsverfahren wie Momentum und eine adaptive Lernrate in den Lernprozess integriert.
+
+Die funktionale Korrektheit der Backpropagation-Implementierung konnte durch systematische Tests mit numerischen Gradienten (zentrale Differenz) für verschiedene Aktivierungsfunktionen und Netztopologien erfolgreich nachgewiesen werden. Am Beispiel des XOR-Problems zeigte das Netzwerk mit einer 2-4-1-Architektur ein stabiles und schnelles Konvergenzverhalten. Der mittlere Fehler ließ sich innerhalb von 10.000 Epochen von initial 0,1398 auf 0,000063 minimieren. Die gemessene Laufzeit von lediglich 43 ms für diesen gesamten Trainingsprozess unterstreicht die Effizienz der nativen, schlanken Implementierung. Wie in der Diskussion dargelegt, beschränkt sich die durchgeführte Evaluierung am XOR-Problem jedoch noch auf die Trainingsdaten; ein empirischer Nachweis der Generalisierungsfähigkeit auf unbekannte Testdaten steht aus.
+
+\subsection{Persönliches Fazit}
+
+Die eigenständige Implementierung eines neuronalen Netzes „from scratch“ erwies sich als äußerst wertvolle und lehrreiche Erfahrung. Während moderne Frameworks die komplexen mathematischen Operationen im Hintergrund verbergen, zwang dieses Projekt dazu, sich intensiv mit den Details der Kettenregel, der korrekten Matrix-Indizierung bei den Gewichten und dem genauen Zusammenspiel der Fehlersignale über mehrere Schichten hinweg auseinanderzusetzen. Besonders die saubere algorithmische Trennung von Delta-Berechnung und dem eigentlichen Gewichtsupdate war eine technische Hürde, die das Verständnis für den Datenfluss im Netzwerk deutlich geschärft hat.
+
+Die erfolgreiche Lösung des klassischen XOR-Problems bestätigt, dass die theoretischen Konzepte korrekt in lauffähigen Code überführt wurden. Das übergeordnete Ziel, ein tiefgreifendes mathematisches und programmiertechnisches Verständnis für die Grundlagen des überwachten Lernens zu entwickeln, wurde vollumfänglich erreicht. Das Projekt bildet somit ein sehr solides Fundament, um künftige Problemstellungen auch mit komplexeren Architekturen fundiert bewerten und bearbeiten zu können.
+
+\subsection{Ausblick}
+Die im Abschnitt~\ref{sec:diskussion} skizzierten Erweiterungen bilden die Grundlage für die nächsten Schritte. Kurzfristig wäre die Einführung einer Trainings-Validierungs-Test-Aufteilung sinnvoll, um die Generalisierungsfähigkeit des Netzes zu überprüfen. Mittelfristig könnte die Fehlerfunktion austauschbar gestaltet werden, um auch andere Verlustfunktionen (z.\,B.\ Kreuzentropie) zu unterstützen. Langfristig bietet sich ein systematischer Vergleich der drei Trainingsmodi (SGD, Momentum, Adaptive) über mehrere Initialisierungen und Topologien an, um belastbare Aussagen über deren Robustheit zu treffen. Das Projekt legt damit eine solide Grundlage für weiterführende Experimente im Bereich des überwachten Lernens.

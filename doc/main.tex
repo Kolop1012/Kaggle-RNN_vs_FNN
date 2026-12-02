@@ -1,0 +1,128 @@
+\documentclass{article}
+
+% % Sprache und Zeichensatz
+\usepackage[ngerman]{babel}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{csquotes}
+
+% Schrift und Mathematik
+\usepackage{amssymb,amsmath}
+\usepackage{newtxtext,newtxmath}
+
+% Absatz und Zeilenabstand
+\usepackage{ragged2e}
+\justifying
+\usepackage{microtype}
+\hyphenation{Feed-Forward-Netz Back-pro-pa-ga-tion Ak-ti-vie-rungs-funk-ti-on}
+\usepackage{setspace}
+\onehalfspacing
+\usepackage{booktabs}
+% Seitenformat
+\usepackage[
+	a4paper,
+	top=2.5cm,
+	bottom=2.5cm,
+	left=2.5cm,
+	right=2.5cm,
+	marginparwidth=1.75cm,
+	headheight=13pt
+]{geometry}
+\usepackage{array}
+
+
+% Grafik
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, decorations.pathreplacing}
+\usepackage{graphicx}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+% Farben und Boxen
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{caption}
+\DeclareCaptionType{listing}[Listing][Listingsverzeichnis]
+\tcbuselibrary{listingsutf8, skins}
+
+\definecolor{codeframe}{HTML}{005EFF}
+
+
+\lstdefinestyle{java}{
+    language=Java,
+    basicstyle=\ttfamily\footnotesize,
+    keywordstyle=\color{blue!55!black},
+    breaklines=true,
+    breakatwhitespace=false,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    tabsize=4,
+    captionpos=b,
+    xleftmargin=1.5em,
+    xrightmargin=0.5em
+}
+
+\newtcblisting[auto counter, number within=section]{javacode}[2][]{
+    enhanced,
+    colback=blue!4,
+    colframe=codeframe,
+    listing only,
+    listing engine=listings,
+    listing options={
+       style=java,
+    },
+    title={#2},
+    #1,
+}
+
+\newcommand{\JavaCodeCaption}[1]{%
+    \captionof{listing}{#1}%
+}
+
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+% Überlaufschutz
+\usepackage{microtype}
+\tolerance=1000
+\emergencystretch=1em
+
+% Literatur
+\usepackage[
+    backend=biber,
+    style=ieee,
+    sorting=none,
+    giveninits=true,
+    maxbibnames=99,
+    doi=true,
+    isbn=false
+]{biblatex}
+\addbibresource{literatur.bib}
+
+% Hyperlinks
+\usepackage[colorlinks=true, allcolors=blue]{hyperref}
+
+
+\title{Implementierung und Analyse eines Feed-Forward-Netzes in Java am Beispiel des XOR-Problems}
+\author{Liam Kelders \and Justus Braun \and Aaron Strohm \and Anton Niemann}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+\tableofcontents
+
+\include{kapitel/verantwortlichkeiten}
+\include{kapitel/einleitung}
+\include{kapitel/theorie}
+\include{kapitel/methodik}
+\include{kapitel/ergebnisse}
+\include{kapitel/diskussion}
+\include{kapitel/fazit}
+
+\clearpage
+\printbibliography[heading=bibintoc, title={Literaturverzeichnis}]
+
+\end{document}

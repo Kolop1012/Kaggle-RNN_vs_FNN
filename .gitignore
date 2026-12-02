@@ -1,0 +1,140 @@
+### LaTeX-Ausgabedateien ###
+*.aux
+*.auxlock
+*.bbl
+*.bcf
+*.blg
+*.brf
+*.fdb_latexmk
+*.fls
+*.idx
+*.ilg
+*.ind
+*.lof
+*.log
+*.lol
+*.lot
+*.out
+*.run.xml
+*.synctex
+*.synctex.gz
+*.synctex(busy)
+*.synctex.gz(busy)
+*.toc
+*.xdv
+*.dvi
+*.ps
+*.listing
+.latexmkrc
+
+# Glossare und Abkürzungen
+*.acn
+*.acr
+*.alg
+*.glg
+*.glo
+*.gls
+*.glsdefs
+*.ist
+
+# Beamer
+*.nav
+*.snm
+*.vrb
+*.spl
+
+# Nomenklatur
+*.nlo
+*.nls
+*.lpr
+
+# Minitoc
+*.maf
+*.mtc
+*.mtc0
+*.ptc
+*.ptc0
+
+# Theorem-Umgebungen
+*.tdo
+*.thm
+
+# Biber
+*.bcf
+*.run.xml
+*.xdy
+
+# Weitere temporäre Dateien
+*.upa
+*.upb
+*.syg
+*.sym
+*.loa
+
+### Maven ###
+target/
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.next
+release.properties
+dependency-reduced-pom.xml
+buildNumber.properties
+.mvn/timing.properties
+.mvn/wrapper/maven-wrapper.jar
+
+### IntelliJ IDEA ###
+out/
+!**/src/main/**/out/
+!**/src/test/**/out/
+.classpath
+.project
+.settings/
+.idea/
+.idea
+.kotlin
+*.iml
+*.iws
+*.ipr
+
+### Eclipse ###
+.apt_generated
+.factorypath
+.settings
+.springBeans
+.sts4-cache
+bin/
+!**/src/main/**/bin/
+!**/src/test/**/bin/
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+
+### VS Code ###
+.vscode/*
+.vscode/
+!.vscode/settings.json
+!.vscode/tasks.json
+
+### Mac OS ###
+.DS_Store
+
+/doc/build/
+
+# Lokale Hilfsdateien (z.B. PDF-Auswertung)
+/tmp/
+
+data_shop/train.csv
+
+data_shop/train.csv
+build/
+
+build/
+out/
+target/
+*.class
+*.jar
