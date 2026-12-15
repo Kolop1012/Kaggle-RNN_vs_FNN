@@ -1,85 +1,64 @@
-# LikunnN_Feed-Forward-Netz_A1
+# Kaggle – RNN vs. FNN
 
-[![PDF-Bericht](https://img.shields.io/badge/📄_Projektbericht-PDF-red)](doc/main.pdf)
+Vergleich eines mehrschichtigen Feedforward-Netzes (FFN) mit einem einfachen
+rekurrenten Netz (Elman-RNN, BPTT) bei der Ein-Tages-Prognose von
+Store-Sales-Zeitreihen. Beide Netze sind vollständig in reinem Java
+implementiert – ohne externe Machine-Learning-Bibliotheken.
 
-Ein kleines, abhängigkeitsfreies **Feed-Forward-Neuronales Netz** in reinem Java.
-Das Projekt dient als Lehr- und Demonstrationsimplementierung für die Grundlagen
-des überwachten Lernens: Forward-Pass, Backpropagation, Momentum und adaptive
-Lernratensteuerung.
-
-> **Projektbericht:** [doc/main.pdf](doc/main.pdf)
-
-## Projektstruktur
+Zusätzlich enthält das Projekt eine kleine Demo (XOR-Klassifikation bzw.
+Einzelvorhersage auf ShopData), mit der sich Netz, Trainer und Auswertung
+isoliert ausprobieren lassen.
 
 ```text
-LikunnN_Feed-Forward-Netz_A1/
-├── data/                          # Trainingsdaten (CSV)
-│   └── xor.csv
-├── doc/                           # Ausarbeitung / Dokumentation
-├── src/
-│   ├── main/java/NeuralNetwork/
-│   │   ├── App.java               # Konsolen-Demo / Einstiegspunkt
-│   │   ├── FFNeuralNetwork.java   # Netz, Vorwärtspass, Backpropagation
-│   │   ├── Layer.java             # Schicht mit Gewichten, Bias, Momentum
-│   │   ├── Neuron.java            # Aktivierungswert + Aktivierungsfunktion
-│   │   ├── ActivationFunction.java
-│   │   ├── CostFunction.java
-│   │   ├── LossFunction.java
-│   │   └── LearningRateScheduler.java
-│   └── test/java/NeuralNetwork/
-│       └── TestFFNeuralNetwork.java
-└── README.md
+src/main/java/NeuralNetwork/
+├── Main.java                 einziger Einstieg (Subcommands demo | compare)
+├── config/                   CLI-Parsing
+│   ├── ComparisonConfig.java    Einstellungen des Vergleichs
+│   ├── DemoConfig.java          Einstellungen der Demo
+│   └── TrainMode.java           SGD / MOMENTUM / ADAPTIVE
+├── data/                     Daten und Vorverarbeitung
+│   ├── CsvParser.java           CSV-Laden, One-Hot, Pfadvalidierung
+│   ├── Dataset.java             Feature-/Target-Extraktion für die Demo
+│   ├── SalesSeries.java         Store-Sales-Reihen aus train.csv
+│   ├── SalesWindows.java        Prognosefälle als Samples
+│   ├── Samples.java             Interface Input/Target
+│   ├── Scaler.java              Min-Max-Skalierung
+│   └── ShopData.java            Store-Sales-Feature-Engineering
+├── eval/
+│   └── Evaluator.java        Genauigkeit, RMSLE, Vorhersagen
+├── experiment/               Die beiden Läufe und ihre Helfer
+│   ├── Demo.java                XOR- / ShopData-Lauf
+│   ├── SalesComparison.java     FFN-vs-RNN-Orchestrierung
+│   ├── ModelSelector.java       Rastersuche auf der Validierung
+│   ├── ExampleFinder.java       Beispielreihen für den Plot
+│   ├── ReportWriter.java        CSV-Ausgaben
+│   └── Run.java                 Ein Trainingslauf (Ergebnis-Record)
+├── model/
+│   ├── ActivationFunction.java  LINEAR, SIGMOID, RELU, TANH
+│   ├── Layer.java               Schicht inkl. Gewichte & Update
+│   ├── LossFunction.java        HALF_SQUARED_ERROR, MEAN_SQUARED_ERROR
+│   ├── Neuron.java              Aktivierungswert + Funktion
+│   ├── TrainableNetwork.java    gemeinsamer Vertrag FFN/RNN
+│   ├── FFNeuralNetwork.java     mehrschichtiges Feedforward-Netz
+│   └── RecurrentNeuralNetwork.java  Elman-RNN mit BPTT
+├── train/
+│   ├── Trainer.java             Trainingsschleife, Shuffle, Validierung
+│   └── LearningRateScheduler.java  Lernratenreduktion bei Plateau
+└── viz/
+    ├── NetworkVisualizer.java   Loss-Kurve + Netzwerkgraph (Demo)
+    └── ComparisonPlot.java      Vergleichsplot (compare)
 ```
 
-## Trainingsmodi
+## Ausgabedateien
 
-| Modus      | Momentum | Lernrate    | Besonderheit                                                                                                                            |
-|------------|----------|-------------|-----------------------------------------------------------------------------------------------------------------------------------------|
-| `sgd`      | 0.0      | fest 1.0    | reines Online-SGD                                                                                                                       |
-| `momentum` | 0.9      | fest 1.0    | Momentum-Term im Gewichtsupdate                                                                                                         |
-| `adaptive` | 0.9      | startet 1.0 | `LearningRateScheduler` senkt die Rate, wenn sich der Fehler über 200 Epochen nicht um ≥ 0.01 verbessert (Faktor 0.5, Untergrenze 1e-5) |
+Alle Ausgaben landen im Ordner `output/` (relativ zum Arbeitsverzeichnis).
+Der Ordner wird beim ersten Lauf automatisch angelegt.
 
-Nach jeder Epoche wird der mittlere `HalfSquaredError` über alle Muster
-ausgegeben. Am Ende zeigt die Demo pro Muster die Ausgabe, die
-klassifizierte Klasse und das Ziel, sowie die Trefferquote.
-
-## Vergleich FFN / RNN (Store Sales)
-
-`NeuralNetwork.SalesComparison` vergleicht das FFN mit einem RNN
-(`RecurrentNeuralNetwork`, Training per BPTT) bei der Ein-Tages-Prognose der
-Verkäufe aus `data_shop/train.csv`:
-
-```text
-java -Xmx4g NeuralNetwork.SalesComparison [dir=data_shop] [mode=sgd|momentum|adaptive] [windows=7,14,28]
-     [lrs=1,0.3,0.1,0.03] [hidden=16] [epochs=10] [tuneEpochs=3] [sample=300000]
-     [valStart=2016-08-16] [testStart=2017-02-16] [seed=42]
-```
-
-- Aufbau: `AppConfig.parseComparison` liest die Argumente, `Trainer` trainiert beide Netze über die
-  Schnittstelle `TrainableNetwork`, `Evaluator` berechnet den RMSLE, der Loss kommt aus `CostFunction`.
-  Das RNN besteht wie das FFN aus `Layer` und `Neuron`; die Zustandsschicht wird je Zeitschritt
-  als `Layer`-Kopie mit geteilten Gewichten entfaltet.
-
-- Je Filiale und Produktgruppe eine Tagesreihe; fehlende Tage (`NaN`) werden von
-  Nullverkäufen unterschieden, Fenster mit Lücken entfallen für beide Netze.
-- Eingaben je Tag: skaliertes `log1p(sales)`, Wochentag (One-Hot), Monat (Sinus/Kosinus);
-  dazu die Kalendermerkmale des Zieltags. Skalierung nur aus dem Trainingszeitraum.
-- Modellwahl im Validierungszeitraum: gemeinsame Fensterlänge, Lernrate je Netz
-  (gleiches Raster). `sample` = Anzahl zufällig gezogener Trainingsfälle je Epoche (`0` = alle).
-- Ausgaben: `tuning_results.csv`, `training_history.csv` (Loss, RMSLE und Trainingszeit je Epoche),
-  `performance.csv` (Gewichte, Trainingszeit, Durchsatz, Zeit je Prognose),
-  `vergleich_ffn_rnn.png` (Verläufe, Aufwand und Beispielreihen), Test-RMSLE auf der Konsole.
-
-## Netzarchitektur
-
-Die demo verwendet ein Netz `2 -> 4 -> 1` mit Sigmoid-Aktivierung:
-
-- **Eingaben:** zwei Merkmale (`x1`, `x2`).
-- **Hidden-Schicht:** 4 Neuronen, Bias, Sigmoid.
-- **Ausgabe:** 1 Neuron, Bias, Sigmoid; Klasse = `output ≥ 0.5`.
-- **Gewichte:** Xavier-initialisiert im Bereich `±√(6 / (fanIn + fanOut))`.
-- **Training:** Online-Lernen (ein Update pro Zeile), feste Reihenfolge.
-- **Seed:** 42 – reproduzierbare Läufe.
-
-Die Topologie ist in `App` fest verdrahtet, `FFNeuralNetwork` akzeptiert
-aber beliebige `int[]`-Topologien.
+| Datei | Modus | Inhalt |
+|---|---|---|
+| `output/grafik_auswertung.png` | demo | Loss-Verlauf + Netzgraph |
+| `output/submission.csv` | demo (ShopData) | id,sales-Vorhersagen für test.csv |
+| `output/tuning_results.csv` | compare | RMSLE je Modell/Fenster/Lernrate |
+| `output/training_history.csv` | compare | Loss und RMSLE je Epoche (FFN + RNN) |
+| `output/performance.csv` | compare | Parameter, Trainingszeit, Test-RMSLE |
+| `output/vergleich_ffn_rnn.png` | compare | Vergleichsplot |

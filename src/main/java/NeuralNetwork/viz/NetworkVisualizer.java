@@ -1,22 +1,25 @@
 package NeuralNetwork.viz;
 
+import NeuralNetwork.config.TrainMode;
+
 import javax.imageio.ImageIO;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 
 public class NetworkVisualizer {
 
     public static void saveVisualization(
-            String filename,
+            Path file,
             List<Double> lossHistory,
             int[] networkLayers,
             double[][][] weights,
             double[][] biases,
-            String mode,
+            TrainMode mode,
             double learningRate,
             int totalEpochs,
             int correctSamples,
@@ -44,13 +47,13 @@ public class NetworkVisualizer {
         drawNetworkGraph(g, networkLayers, weights, biases, 120, 540, 600, 450, correctSamples, totalSamples);
 
         g.dispose();
-        ImageIO.write(image, "png", new File(filename));
-        System.out.println("Visualisierung erfolgreich gespeichert unter: " + filename);
+        ImageIO.write(image, "png", file.toFile());
+        System.out.println("Visualisierung erfolgreich gespeichert unter: " + file);
     }
 
-    private static void drawLossPlot(Graphics2D g, List<Double> lossHistory, int x, int y, int w, int h, String mode, double lr, int totalEpochs) {
+    private static void drawLossPlot(Graphics2D g, List<Double> lossHistory, int x, int y, int w, int h, TrainMode mode, double lr, int totalEpochs) {
         g.setFont(new Font("Serif", Font.PLAIN, 14));
-
+        String modeLabel = mode.name().toLowerCase(Locale.ROOT);
         double minLog = -4.5;
         double maxLog = -0.5;
 
@@ -138,9 +141,10 @@ public class NetworkVisualizer {
         g.setColor(Color.BLUE);
         g.drawLine(x + w - 150, y + 22, x + w - 120, y + 22);
         g.setColor(Color.BLACK);
-        g.drawString(mode.toUpperCase() + " (Lernrate " + lr + ")", x + w - 110, y + 27);
+        g.drawString(modeLabel.toLowerCase(Locale.ROOT) + " (Lernrate " + lr + ")", x + w - 110, y + 27);
 
-        String caption1 = String.format(Locale.GERMAN, "Abbildung 1: Lernverlauf (Loss History) für das Katzen-Problem über %,d Epochen im %s-Modus. Dargestellt", totalEpochs, mode.toUpperCase());
+        String caption1 = String.format(Locale.GERMAN, "Abbildung 1: Lernverlauf (Loss History) für das Katzen-Problem über %,d Epochen im %s-Modus. Dargestellt", totalEpochs, modeLabel.toUpperCase(
+                Locale.ROOT));
         String caption2 = "ist die halbe Fehlerquadratsumme.";
         g.drawString(caption1, x, y + h + 85);
         g.drawString(caption2, x, y + h + 105);

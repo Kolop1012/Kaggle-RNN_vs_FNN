@@ -222,9 +222,9 @@ public class RecurrentNeuralNetwork implements TrainableNetwork {
                     double analytic = -sums[m][r][c];
                     double original = weights[m][r][c];
                     weights[m][r][c] = original + epsilon;
-                    double plus = CostFunction.HalfSquaredError.calculate(feedForward(inputValues), targets);
+                    double plus = LossFunction.HALF_SQUARED_ERROR.calculate(feedForward(inputValues), targets);
                     weights[m][r][c] = original - epsilon;
-                    double minus = CostFunction.HalfSquaredError.calculate(feedForward(inputValues), targets);
+                    double minus = LossFunction.HALF_SQUARED_ERROR.calculate(feedForward(inputValues), targets);
                     weights[m][r][c] = original;
                     double numeric = (plus - minus) / (2.0 * epsilon);
                     worst = Math.max(worst,

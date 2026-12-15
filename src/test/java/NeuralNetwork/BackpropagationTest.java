@@ -1,7 +1,6 @@
 package NeuralNetwork;
 
 import NeuralNetwork.model.ActivationFunction;
-import NeuralNetwork.model.CostFunction;
 import NeuralNetwork.model.FFNeuralNetwork;
 import org.junit.jupiter.api.Test;
 

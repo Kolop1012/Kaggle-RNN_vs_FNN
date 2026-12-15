@@ -27,7 +27,7 @@ public class ShopData {
     private final Map<String, List<String[]>> holidays = new HashMap<>();
     private final Map<String, double[]> dates = new HashMap<>();
     private final Map<String, Double> categories = new HashMap<>();
-    private final int[] categoryCount = new int[1];
+    private int categoryCount;
     
     public ShopData(Path dir) throws IOException {
         this.dir = dir;
@@ -104,7 +104,7 @@ public class ShopData {
      * Nummeriert kategoriale Ausprägungen fortlaufend (über alle Spalten) in Reihenfolge ihres Auftretens ab 1.
      */
     private double category(String column, String value) {
-        return categories.computeIfAbsent(column + "/" + value, k -> (double) ++categoryCount[0]);
+        return categories.computeIfAbsent(column + "/" + value, k -> (double) ++categoryCount);
     }
     
     private List<String[]> read(String file) throws IOException {

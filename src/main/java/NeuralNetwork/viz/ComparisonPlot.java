@@ -6,6 +6,7 @@ import java.awt.geom.Path2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 
@@ -25,8 +26,9 @@ public class ComparisonPlot {
      * @param ffnHistory Je Epoche {@code {Trainings-Loss, Trainings-RMSLE, Validierungs-Loss, Validierungs-RMSLE}}.
      * @param rnnHistory Wie {@code ffnHistory}, für das RNN.
      */
-    public static void save(String filename, String headline, double[][] ffnHistory, double[][] rnnHistory,
-                            Performance performance, List<Example> examples) throws IOException {
+    public static void save(
+            Path file, String headline, double[][] ffnHistory, double[][] rnnHistory,
+            Performance performance, List<Example> examples) throws IOException {
         int width = 1400, top = 70, chartHeight = 330, gap = 60;
         int height = top + (2 + examples.size()) * (chartHeight + gap);
         BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
@@ -71,8 +73,8 @@ public class ComparisonPlot {
                             new Line("FFN", FFN, SOLID, days, ex.ffn()), new Line("RNN", RNN, SOLID, days, ex.rnn())));
         }
         g.dispose();
-        ImageIO.write(image, "png", new File(filename));
-        System.out.println("Visualisierung gespeichert unter: " + filename);
+        ImageIO.write(image, "png", file.toFile());
+        System.out.println("Visualisierung gespeichert unter: " + file);
     }
     
     private static double[] column(double[][] rows, int index) {

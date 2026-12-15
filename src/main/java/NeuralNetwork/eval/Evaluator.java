@@ -54,14 +54,12 @@ public class Evaluator {
                 correct++;
         }
         double rate = 100.0 * correct / inputs.length;
-        System.out.printf(Locale.ROOT, "RMSLE: %.5f | Exakt: %d/%d (%.1f%%)%n", Math.sqrt(squared / inputs.length),
-                correct, inputs.length, rate);
+        System.out.printf(Locale.ROOT, "RMSLE: %.5f | Exakt: %d/%d (%.1f%%)%n",
+                Math.sqrt(squared / inputs.length), correct, inputs.length, rate);
         return new EvalResult(correct, inputs.length, rate);
     }
     
-    /**
-     * Prognosen des ersten Ausgabeneurons in der Einheit der unskalierten Zielwerte.
-     */
+    /** Prognosen des ersten Ausgabeneurons in der Einheit der unskalierten Zielwerte. */
     public double[] predict(Samples samples) {
         double[] result = new double[samples.size()];
         for (int i = 0; i < result.length; i++)
@@ -83,13 +81,9 @@ public class Evaluator {
         return Math.sqrt(squared / predicted.length);
     }
     
-    /**
-     * Rechnet einen mittleren {@code HalfSquaredError} der skalierten Ausgabe in den RMSLE um.
-     * Gilt für Netze mit einem Ausgabeneuron und {@code log1p}-transformierten Zielwerten:
-     * {@code RMSLE = Spannweite * sqrt(2 * E)}.
-     */
+    /** Delegiert an {@link Scaler#rmsleFromLoss(double)} - siehe dort. */
     public double rmsleFromLoss(double halfSquaredError) {
-        return (targetScaler.unscale(0, 1.0) - targetScaler.unscale(0, 0.0)) * Math.sqrt(2.0 * halfSquaredError);
+        return targetScaler.rmsleFromLoss(halfSquaredError);
     }
     
     private static int argmax(double[] values) {

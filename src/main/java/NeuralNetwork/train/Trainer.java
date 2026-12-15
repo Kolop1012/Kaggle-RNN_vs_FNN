@@ -1,8 +1,9 @@
 package NeuralNetwork.train;
 
 import NeuralNetwork.data.Samples;
-import NeuralNetwork.model.CostFunction;
+import NeuralNetwork.config.TrainMode;
 import NeuralNetwork.model.TrainableNetwork;
+import NeuralNetwork.model.LossFunction;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -22,11 +23,13 @@ public class Trainer {
     private Random shuffle;
     private boolean quiet;
     
-    public Trainer(TrainableNetwork net, String mode, double initialLearningRate) {
+    public Trainer(TrainableNetwork net, TrainMode mode, double initialLearningRate) {
         this.net = net;
         this.initialLearningRate = initialLearningRate;
-        this.momentum = mode.equals("sgd") ? 0.0 : 0.9;
-        this.scheduler = mode.equals("adaptive") ? new LearningRateScheduler(200, 0.5, 0.01, 1e-5) : null;
+        this.momentum = mode.momentum();
+        this.scheduler = mode.usesAdaptiveScheduler()
+                ? new LearningRateScheduler(200, 0.5, 0.01, 1e-5)
+                : null;
     }
     
     /**
@@ -106,7 +109,7 @@ public class Trainer {
     private double meanLoss(Samples samples) {
         double total = 0.0;
         for (int i = 0; i < samples.size(); i++) {
-            total += CostFunction.HalfSquaredError.calculate(net.feedForward(samples.input(i)), samples.target(i));
+            total += LossFunction.HALF_SQUARED_ERROR.calculate(net.feedForward(samples.input(i)), samples.target(i));
         }
         return total / samples.size();
     }

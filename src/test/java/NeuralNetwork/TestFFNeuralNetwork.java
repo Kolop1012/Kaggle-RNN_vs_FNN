@@ -1,7 +1,7 @@
 package NeuralNetwork;
 
+import NeuralNetwork.experiment.Demo;
 import NeuralNetwork.model.ActivationFunction;
-import NeuralNetwork.model.CostFunction;
 import NeuralNetwork.model.FFNeuralNetwork;
 import NeuralNetwork.model.Layer;
 import NeuralNetwork.train.LearningRateScheduler;
@@ -210,15 +210,15 @@ public class TestFFNeuralNetwork {
     }
     
     private static void testCsv() throws Exception {
-        check(App.readData(Path.of("datasets/xor.csv")).length == 4, "Vier XOR-Zeilen laden");
-        check(App.readData(Path.of("datasets/and.csv")).length == 4, "Vier AND-Zeilen laden");
+        check(Demo.readData(Path.of("datasets/xor.csv")).length == 4, "Vier XOR-Zeilen laden");
+        check(Demo.readData(Path.of("datasets/and.csv")).length == 4, "Vier AND-Zeilen laden");
         // System-Temp-Verzeichnis statt "bin/", damit der Test sowohl per
         // `java -cp bin ...` als auch in IntelliJ (target/classes) läuft.
         Path file = Files.createTempFile("invalid-data-", ".csv");
         try {
             for (String content : new String[]{ "a,b,c\n0,0,0", "x1,x2,target\n", "x1,x2,target\n0,1", "x1,x2,target\n0,1,2", "x1,x2,target\nNaN,1,0", "x1,x2,target\n0,?,0" }) {
                 Files.writeString(file, content, StandardCharsets.UTF_8);
-                rejects(IllegalArgumentException.class, () -> App.readData(file));
+                rejects(IllegalArgumentException.class, () -> Demo.readData(file));
             }
         } finally {
             Files.deleteIfExists(file);

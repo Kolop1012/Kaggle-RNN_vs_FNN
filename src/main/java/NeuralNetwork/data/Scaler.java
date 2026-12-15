@@ -50,4 +50,8 @@ public class Scaler {
     public double unscale(int idx, double value) {
         return (min[idx] == max[idx]) ? min[idx] : value * (max[idx] - min[idx]) + min[idx];
     }
+    
+    public double rmsleFromLoss(double halfSquaredError) {
+        return (max[0] - min[0]) * Math.sqrt(2.0 * halfSquaredError);
+    }
 }
