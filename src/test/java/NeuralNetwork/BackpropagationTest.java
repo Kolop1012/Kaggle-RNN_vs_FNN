@@ -2,6 +2,7 @@ package NeuralNetwork;
 
 import NeuralNetwork.model.ActivationFunction;
 import NeuralNetwork.model.FFNeuralNetwork;
+import NeuralNetwork.model.LossFunction;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -17,13 +18,13 @@ class BackpropagationTest {
         double[] targets = new double[]{ 1.0 };
         
         double[] initialOutput = net.feedForward(inputs);
-        double initialLoss = CostFunction.HalfSquaredError.calculate(initialOutput, targets);
+        double initialLoss = LossFunction.HALF_SQUARED_ERROR.calculate(initialOutput, targets);
         
         double learningRate = 0.5;
         net.train(learningRate, targets);
         
         double[] newOutput = net.feedForward(inputs);
-        double newLoss = CostFunction.HalfSquaredError.calculate(newOutput, targets);
+        double newLoss = LossFunction.HALF_SQUARED_ERROR.calculate(newOutput, targets);
         
         assertTrue(newLoss < initialLoss,
                 String.format("Der Loss sollte sich durch Backpropagation verringern! Alt: %.6f, Neu: %.6f",
