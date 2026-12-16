@@ -87,33 +87,39 @@ public class RecurrentNeuralNetwork implements TrainableNetwork {
                 throw new IllegalArgumentException("Eingaben müssen endliche Zahlen sein.");
             }
         }
+        
+        
         int length = (inputValues.length - extras) / inputs;
         while (steps.size() < length) {
             steps.add(new Layer(steps.getFirst()));
         }
         
-        Neuron[] inputNeurons = inputLayer.getNeurons();
+        double[] zeroHidden = new double[hidden];
+        double[] prevHiddenBuffer = new double[hidden];
+        double[] stepInput = new double[inputs];
         for (int t = 0; t < length; t++) {
-            // Kontextneuronen: Zustand des vorherigen Zeitschritts, zu Beginn null
-            for (int j = 0; j < hidden; j++) {
-                inputNeurons[j].setValue(t == 0 ? 0.0 : steps.get(t - 1)
-                                                             .getNeurons()[j].getValue());
+            double[] prevHidden = zeroHidden;
+            if (t > 0) {
+                steps.get(t - 1).copyValuesTo(0, prevHiddenBuffer);
+                prevHidden = prevHiddenBuffer;
             }
-            for (int j = 0; j < inputs; j++) {
-                inputNeurons[hidden + j].setValue(inputValues[t * inputs + j]);
-            }
-            steps.get(t)
-                 .forward(inputLayer);
+            System.arraycopy(inputValues, t * inputs, stepInput, 0, inputs);
+            
+            inputLayer.setValuesFrom(0, prevHidden);
+            inputLayer.setValuesFrom(hidden, stepInput);
+            steps.get(t).forward(inputLayer);
         }
         
-        Neuron[] readoutNeurons = readoutLayer.getNeurons();
-        for (int j = 0; j < hidden; j++) {
-            readoutNeurons[j].setValue(steps.get(length - 1)
-                                            .getNeurons()[j].getValue());
+        double[] lastHidden = new double[hidden];
+        steps.get(length - 1).copyValuesTo(0, lastHidden);
+        
+        double[] extraBuffer = new double[extras];
+        if (extras > 0) {
+            System.arraycopy(inputValues, length * inputs, extraBuffer, 0, extras);
         }
-        for (int j = 0; j < extras; j++) {
-            readoutNeurons[hidden + j].setValue(inputValues[length * inputs + j]);
-        }
+        
+        readoutLayer.setValuesFrom(0, lastHidden);
+        readoutLayer.setValuesFrom(hidden, extraBuffer);
         outputLayer.forward(readoutLayer);
         
         lastSteps = length;
@@ -242,12 +248,14 @@ public class RecurrentNeuralNetwork implements TrainableNetwork {
         }
         double[] values = new double[sequence.length * inputs + extras];
         for (int t = 0; t < sequence.length; t++) {
-            if (sequence[t].length != inputs) {
+            if (sequence[t] == null || sequence[t].length != inputs) {
                 throw new IllegalArgumentException("Anzahl der Eingabewerte stimmt nicht mit dem Netz überein.");
             }
             System.arraycopy(sequence[t], 0, values, t * inputs, inputs);
         }
-        System.arraycopy(extra, 0, values, sequence.length * inputs, extras);
+        if (extras > 0) {
+            System.arraycopy(extra, 0, values, sequence.length * inputs, extras);
+        }
         return values;
     }
     

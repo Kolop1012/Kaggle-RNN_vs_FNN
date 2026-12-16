@@ -87,12 +87,30 @@ public class Layer {
         return weights[0].length - 1;
     }
     
+    public void setValuesFrom(int offset, double[] values) {
+        if (offset < 0 || values == null || offset + values.length > neurons.length) {
+            throw new IllegalArgumentException("Invalid slice bounds");
+        }
+        for (int i = 0; i < values.length; i++) {
+            neurons[offset + i].setValue(values[i]);
+        }
+    }
+    
     public double[] getValues() {
         double[] values = new double[neurons.length];
         for (int i = 0; i < neurons.length; i++) {
             values[i] = neurons[i].getValue();
         }
         return values;
+    }
+    
+    public void copyValuesTo(int offset, double[] target) {
+        if (offset < 0 || target == null || offset + neurons.length > target.length) {
+            throw new IllegalArgumentException("Invalid target slice bounds");
+        }
+        for (int i = 0; i < neurons.length; i++) {
+            target[offset + i] = neurons[i].getValue();
+        }
     }
     
     public Neuron[] getNeurons() {
