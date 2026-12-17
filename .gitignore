@@ -127,7 +127,7 @@ bin/
 
 # Lokale Hilfsdateien (z.B. PDF-Auswertung)
 /tmp/
-
+store-sales-time-series-forecasting/
 data_shop/train.csv
 
 data_shop/train.csv
