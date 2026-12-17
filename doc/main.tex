@@ -1,0 +1,50 @@
+\documentclass[11pt, a4paper, oneside]{scrreprt}
+
+% --- Kodierung & Sprache ---
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[ngerman]{babel}
+\usepackage{csquotes}
+
+% --- Layout & Typografie ---
+\usepackage[left=2.5cm, right=2.5cm, top=2.5cm, bottom=2.5cm]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+\usepackage{microtype}
+
+% --- Mathematik, Tabellen & Grafiken ---
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\graphicspath{{abbildungen/}}
+\usepackage{booktabs}
+
+% --- Literaturverzeichnis ---
+\usepackage[backend=biber, style=ieee]{biblatex}
+\addbibresource{literatur.bib}
+
+% --- Klickbare Links im PDF ---
+\usepackage[hidelinks]{hyperref}
+
+\begin{document}
+
+% Titelseite einbinden
+\input{kapitel/00_titelseite}
+
+% Verzeichnisse
+\tableofcontents
+\newpage
+\listoffigures
+\listoftables
+\newpage
+
+% Kapitel einbinden
+\input{kapitel/01_einleitung}
+\input{kapitel/02_grundlagen}
+\input{kapitel/03_methodik}
+\input{kapitel/04_ergebnisse}
+\input{kapitel/05_diskussion}
+
+% Literaturverzeichnis ausgeben
+\printbibliography[heading=bibintoc, title={Literaturverzeichnis}]
+
+\end{document}
