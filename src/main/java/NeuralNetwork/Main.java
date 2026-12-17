@@ -25,7 +25,6 @@ public class Main {
         String[] rest = args.length <= 1 ? new String[0] : Arrays.copyOfRange(args, 1, args.length);
         try {
             switch (mode) {
-                case "demo"    -> Demo.run(DemoConfig.parse(rest));
                 case "compare" -> SalesComparison.run(ComparisonConfig.parse(rest));
                 default        -> throw new IllegalArgumentException("Modus fehlt oder unbekannt: '" + mode + "'");
             }
@@ -38,7 +37,6 @@ public class Main {
     
     private static String usage() {
         return "Aufruf: NeuralNetwork.Main <modus> [optionen]\n"
-                + "  demo    " + DemoConfig.USAGE + "\n"
                 + "  compare " + ComparisonConfig.USAGE + "\n";
     }
 }
