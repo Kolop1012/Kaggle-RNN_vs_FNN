@@ -114,7 +114,7 @@ public class SalesComparison {
     }
     
     
-    Run train(boolean ffn, int window, double learningRate, int epochs) {
+    public Run train(boolean ffn, int window, double learningRate, int epochs) {
         long seed = cfg.seed();
         int sample = cfg.sample();
         int[] trainCases = series.windows(window, 0, valStart);
