@@ -72,13 +72,17 @@ public class SalesComparison {
         
         int[] testCases = series.windows(w, cmp.testStart, series.days());
         double[] testRmsle = new double[2], micros = new double[2];
+        double[][] testPredictions = new double[2][];
         for (int i = 0; i < 2; i++) {
             Samples test = new SalesWindows(series, cmp.scaled, w, testCases);
             long t = System.nanoTime();
             testRmsle[i] = finals.get(i).evaluator().rmsle(test);
             micros[i] = (System.nanoTime() - t) / 1e3 / testCases.length;
+            testPredictions[i] = finals.get(i).evaluator().predict(test);
         }
         ReportWriter.writePerformance(Outputs.file("performance.csv"), finals, micros, testRmsle);
+        ReportWriter.writeResults(Outputs.file("results.csv"), series, testCases,
+                testPredictions[0], testPredictions[1]);
         
         try {
             ComparisonPlot.save(Outputs.file("vergleich_ffn_rnn.png"),

@@ -63,6 +63,18 @@ def parse_args():
         help="Pfad für die Vergleichsgrafik",
     )
     parser.add_argument(
+        "--java-results",
+        type=Path,
+        default=Path("output/results.csv"),
+        help="CSV mit den Java-Testdaten (date,actual,fnn,rnn)",
+    )
+    parser.add_argument(
+        "--java-output",
+        type=Path,
+        default=Path("output/vergleich_java_fnn_rnn.png"),
+        help="Pfad für die Java-Vergleichsgrafik",
+    )
+    parser.add_argument(
         "--train-days",
         type=int,
         default=365,
@@ -372,7 +384,16 @@ def forecast_validation(
     return pd.concat(results, ignore_index=True)
 
 
-def plot_results(results, fnn_rmse, rnn_rmse, output_path, show):
+def plot_results(
+    results,
+    fnn_rmse,
+    rnn_rmse,
+    output_path,
+    show,
+    *,
+    rmse_title="Validierungs-RMSE (kleiner ist besser)",
+    series_title="Tagesumsatz – Validierungsstichprobe",
+):
     daily = results.groupby("date")[["actual", "fnn", "rnn"]].sum()
     figure, axes = plt.subplots(1, 2, figsize=(14, 5))
     axes[0].bar(
@@ -380,14 +401,14 @@ def plot_results(results, fnn_rmse, rnn_rmse, output_path, show):
         [fnn_rmse, rnn_rmse],
         color=["#4C78A8", "#F58518"],
     )
-    axes[0].set_title("Validierungs-RMSE (kleiner ist besser)")
+    axes[0].set_title(rmse_title)
     axes[0].set_ylabel("RMSE pro Store und Produktfamilie")
     axes[0].grid(axis="y", alpha=0.25)
 
     axes[1].plot(daily.index, daily["actual"], marker="o", label="Tatsächlich")
     axes[1].plot(daily.index, daily["fnn"], marker="o", label="FNN")
     axes[1].plot(daily.index, daily["rnn"], marker="o", label="RNN")
-    axes[1].set_title("Tagesumsatz – Validierungsstichprobe")
+    axes[1].set_title(series_title)
     axes[1].set_xlabel("Datum")
     axes[1].set_ylabel("Verkaufte Einheiten der ausgewählten Reihen")
     axes[1].tick_params(axis="x", rotation=45)
@@ -400,6 +421,24 @@ def plot_results(results, fnn_rmse, rnn_rmse, output_path, show):
     if show:
         plt.show()
     plt.close(figure)
+
+
+def load_java_results(path):
+    if not path.is_file():
+        raise SystemExit("Java-Ergebnisdatei nicht gefunden: {}".format(path))
+    results = pd.read_csv(path, parse_dates=["date"])
+    required = ["date", "actual", "fnn", "rnn"]
+    missing = [column for column in required if column not in results.columns]
+    if missing:
+        raise SystemExit(
+            "Java-Ergebnisdatei benötigt die Spalten {}.".format(", ".join(required))
+        )
+    results = results[required].copy()
+    for column in ["actual", "fnn", "rnn"]:
+        results[column] = pd.to_numeric(results[column], errors="raise")
+    if results.empty:
+        raise SystemExit("Java-Ergebnisdatei enthält keine Daten.")
+    return results
 
 
 def main():
@@ -528,6 +567,24 @@ def main():
         results, fnn_rmse, rnn_rmse, args.output, show=not args.no_show
     )
     print("Vergleichsgrafik gespeichert: {}".format(args.output.resolve()))
+
+    java_results = load_java_results(args.java_results)
+    java_fnn_rmse = mean_squared_error(
+        java_results["actual"], java_results["fnn"]
+    ) ** 0.5
+    java_rnn_rmse = mean_squared_error(
+        java_results["actual"], java_results["rnn"]
+    ) ** 0.5
+    plot_results(
+        java_results,
+        java_fnn_rmse,
+        java_rnn_rmse,
+        args.java_output,
+        show=not args.no_show,
+        rmse_title="Java-Test-RMSE (kleiner ist besser)",
+        series_title="Tagesumsatz – Java-Testzeitraum",
+    )
+    print("Java-Vergleichsgrafik gespeichert: {}".format(args.java_output.resolve()))
 
 
 if __name__ == "__main__":

@@ -1,5 +1,7 @@
 package NeuralNetwork.experiment;
 
+import NeuralNetwork.data.SalesSeries;
+
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -47,5 +49,28 @@ final class ReportWriter {
                     throughput, micros[i], testRmsle[i]));
         }
         Files.writeString(file, csv);
+    }
+
+    static void writeResults(Path file, SalesSeries series, int[] testCases,
+                             double[] ffnLog, double[] rnnLog) throws IOException {
+        StringBuilder csv = new StringBuilder("date,actual,fnn,rnn\n");
+        int days = series.days();
+        for (int i = 0; i < testCases.length; i++) {
+            int seriesIndex = testCases[i] / days;
+            int day = testCases[i] % days;
+            double actual = series.sales(seriesIndex)[day];
+            double ffn = Math.expm1(clampLog(ffnLog[i]));
+            double rnn = Math.expm1(clampLog(rnnLog[i]));
+            csv.append(series.start().plusDays(day))
+                    .append(',').append(Double.toString(actual))
+                    .append(',').append(Double.toString(ffn))
+                    .append(',').append(Double.toString(rnn))
+                    .append('\n');
+        }
+        Files.writeString(file, csv);
+    }
+
+    private static double clampLog(double logSales) {
+        return Math.max(0.0, Math.min(20.0, logSales));
     }
 }

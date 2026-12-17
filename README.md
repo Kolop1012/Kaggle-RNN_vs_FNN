@@ -60,4 +60,5 @@ Der Ordner wird beim ersten Lauf automatisch angelegt.
 | `output/tuning_results.csv` | RMSLE je Modell/Fenster/Lernrate |
 | `output/training_history.csv` | Loss und RMSLE je Epoche (FFN + RNN) |
 | `output/performance.csv` | Parameter, Trainingszeit, Test-RMSLE |
+| `output/results.csv` | Testdaten für die Python-Visualisierung (`date,actual,fnn,rnn`) |
 | `output/vergleich_ffn_rnn.png` | Vergleichsplot |
