@@ -5,20 +5,15 @@ rekurrenten Netz (Elman-RNN, BPTT) bei der Ein-Tages-Prognose von
 Store-Sales-Zeitreihen. Beide Netze sind vollständig in reinem Java
 implementiert – ohne externe Machine-Learning-Bibliotheken.
 
-Zusätzlich enthält das Projekt eine kleine Demo (XOR-Klassifikation bzw.
-Einzelvorhersage auf ShopData), mit der sich Netz, Trainer und Auswertung
-isoliert ausprobieren lassen.
-
 ```text
 src/main/java/NeuralNetwork/
-├── Main.java                 einziger Einstieg (Subcommands demo | compare)
+├── Main.java                 einziger Einstieg für den FFN/RNN-Vergleich
 ├── config/                   CLI-Parsing
 │   ├── ComparisonConfig.java    Einstellungen des Vergleichs
-│   ├── DemoConfig.java          Einstellungen der Demo
 │   └── TrainMode.java           SGD / MOMENTUM / ADAPTIVE
 ├── data/                     Daten und Vorverarbeitung
 │   ├── CsvParser.java           CSV-Laden, One-Hot, Pfadvalidierung
-│   ├── Dataset.java             Feature-/Target-Extraktion für die Demo
+│   ├── Dataset.java             Feature-/Target-Extraktion
 │   ├── SalesSeries.java         Store-Sales-Reihen aus train.csv
 │   ├── SalesWindows.java        Prognosefälle als Samples
 │   ├── Samples.java             Interface Input/Target
@@ -26,8 +21,7 @@ src/main/java/NeuralNetwork/
 │   └── ShopData.java            Store-Sales-Feature-Engineering
 ├── eval/
 │   └── Evaluator.java        Genauigkeit, RMSLE, Vorhersagen
-├── experiment/               Die beiden Läufe und ihre Helfer
-│   ├── Demo.java                XOR- / ShopData-Lauf
+├── experiment/               Vergleichs-Lauf und seine Helfer
 │   ├── SalesComparison.java     FFN-vs-RNN-Orchestrierung
 │   ├── ModelSelector.java       Rastersuche auf der Validierung
 │   ├── ExampleFinder.java       Beispielreihen für den Plot
@@ -45,8 +39,15 @@ src/main/java/NeuralNetwork/
 │   ├── Trainer.java             Trainingsschleife, Shuffle, Validierung
 │   └── LearningRateScheduler.java  Lernratenreduktion bei Plateau
 └── viz/
-    ├── NetworkVisualizer.java   Loss-Kurve + Netzwerkgraph (Demo)
-    └── ComparisonPlot.java      Vergleichsplot (compare)
+    └── ComparisonPlot.java      Vergleichsplot
+```
+
+## Ausführen
+
+Der Aufruf benötigt keinen Modus mehr; `Main` startet direkt den Vergleich:
+
+```text
+java NeuralNetwork.Main [optionen]
 ```
 
 ## Ausgabedateien
@@ -54,11 +55,9 @@ src/main/java/NeuralNetwork/
 Alle Ausgaben landen im Ordner `output/` (relativ zum Arbeitsverzeichnis).
 Der Ordner wird beim ersten Lauf automatisch angelegt.
 
-| Datei | Modus | Inhalt |
-|---|---|---|
-| `output/grafik_auswertung.png` | demo | Loss-Verlauf + Netzgraph |
-| `output/submission.csv` | demo (ShopData) | id,sales-Vorhersagen für test.csv |
-| `output/tuning_results.csv` | compare | RMSLE je Modell/Fenster/Lernrate |
-| `output/training_history.csv` | compare | Loss und RMSLE je Epoche (FFN + RNN) |
-| `output/performance.csv` | compare | Parameter, Trainingszeit, Test-RMSLE |
-| `output/vergleich_ffn_rnn.png` | compare | Vergleichsplot |
+| Datei | Inhalt |
+|---|---|
+| `output/tuning_results.csv` | RMSLE je Modell/Fenster/Lernrate |
+| `output/training_history.csv` | Loss und RMSLE je Epoche (FFN + RNN) |
+| `output/performance.csv` | Parameter, Trainingszeit, Test-RMSLE |
+| `output/vergleich_ffn_rnn.png` | Vergleichsplot |

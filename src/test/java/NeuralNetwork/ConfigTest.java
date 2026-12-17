@@ -1,7 +1,6 @@
 package NeuralNetwork;
 
 import NeuralNetwork.config.ComparisonConfig;
-import NeuralNetwork.config.DemoConfig;
 import NeuralNetwork.config.TrainMode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -57,18 +56,4 @@ class ConfigTest {
                 () -> ComparisonConfig.parse(new String[]{"dir=" + tempDir, "epochs=0"}));
     }
     
-    @Test
-    void demoConfigParsesOneHotAndRange(@TempDir Path tempDir) throws IOException {
-        Path csv = tempDir.resolve("cls.csv");
-        Files.writeString(csv, "f1,f2,label\n1.0,2.0,10.0\n2.0,3.0,20.0\n3.0,4.0,10.0\n");
-        
-        DemoConfig cfg = DemoConfig.parse(new String[]{
-                csv.toString(), "sgd", "50", "2-2", "6", "one-hot"
-        });
-        
-        assertTrue(cfg.oneHot());
-        assertArrayEquals(new double[]{10.0, 20.0}, cfg.classLabels(), EPS);
-        assertEquals(2, cfg.dataset().inputCount());
-        assertEquals(2, cfg.dataset().outputCount());
-    }
 }

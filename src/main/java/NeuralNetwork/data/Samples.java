@@ -15,7 +15,7 @@ public interface Samples {
     /** Zielvektor des {@code i}-ten Musters. */
     double[] target(int i);
     
-    /** Adapter auf zwei bereits vorliegende Arrays (Demo-Pfad). */
+    /** Adapter auf zwei bereits vorliegende Arrays. */
     static Samples of(double[][] inputs, double[][] targets) {
         return new Samples() {
             @Override public int size() { return inputs.length; }
